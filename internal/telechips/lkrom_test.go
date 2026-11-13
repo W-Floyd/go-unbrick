@@ -19,7 +19,7 @@ func lkromImage(t *testing.T) []byte {
 		t.Fatalf("test bug: %d ranges for %d table entries", len(bounds)-1, lkromEntryCount)
 	}
 	img := make([]byte, bounds[len(bounds)-1])
-	copy(img, "ANDROID@")
+	copy(img, "ANDROID@TCSBLBS_")
 	copy(img[0x18:], "V7  TEST")
 	// Table order deliberately NOT the same as file order, mirroring the real
 	// image: slot 0 names the LAST range, the last slot names the FIRST.
@@ -41,6 +41,11 @@ func TestParseLKROM(t *testing.T) {
 	img := lkromImage(t)
 	if !IsLKROM(img) || IsLKROM(img[:4]) || IsLKROM([]byte("ANDROID@")) {
 		t.Fatal("IsLKROM")
+	}
+	other := append([]byte(nil), img...)
+	copy(other, "ANDROID@KERN\x00\x00\x00\x00") // tcsb-boot.img's header
+	if IsLKROM(other) {
+		t.Error(`IsLKROM accepted an "ANDROID@" image without TCSBLBS_`)
 	}
 	lk, err := ParseLKROM(img)
 	if err != nil {
@@ -96,6 +101,57 @@ func TestLKROMNotContiguous(t *testing.T) {
 	}
 	if lk.Contiguous() {
 		t.Error("expected a broken chain to be detected")
+	}
+}
+
+// Offsets >= 1<<63 (a corrupt table) must leave the entry untagged, not panic.
+func TestLKROMHugeOffset(t *testing.T) {
+	img := lkromImage(t)
+	le := binary.LittleEndian
+	le.PutUint64(img[lkromTableOff:], 0xf62bc0a3d7e9a144)
+	le.PutUint64(img[lkromTableOff+lkromEntrySize:], 0xffffffffffffff80)
+	lk, err := ParseLKROM(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range lk.Entries[:2] {
+		if e.Tag != "" {
+			t.Errorf("slot %d: tag %q from out-of-range offset", e.TableIndex, e.Tag)
+		}
+	}
+}
+
+// lkromImage's BL1C@-tagged range is [0x400,0x1000) -- a 0xc00-byte body --
+// immediately preceded by [0x200,0x400), a bl1HeaderSize header. BL1Range
+// needs that header's own +0x4 field to independently declare the same
+// 0xc00 body length before it will trust the pairing.
+func TestBL1Range(t *testing.T) {
+	img := lkromImage(t)
+	binary.LittleEndian.PutUint32(img[0x200+4:], 0xc00)
+	lk, err := ParseLKROM(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	off, size, ok := lk.BL1Range(img)
+	if !ok {
+		t.Fatal("BL1Range: ok=false, want true")
+	}
+	if off != 0x200 || size != bl1HeaderSize+0xc00 {
+		t.Errorf("BL1Range = (0x%x, 0x%x), want (0x200, 0x%x)", off, size, bl1HeaderSize+0xc00)
+	}
+}
+
+// lkromImage's header +0x4 field is zero by default, which does not match
+// the BL1C@ entry's real 0xc00 size -- BL1Range must refuse rather than
+// guess at a combined range.
+func TestBL1RangeFieldMismatch(t *testing.T) {
+	img := lkromImage(t)
+	lk, err := ParseLKROM(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := lk.BL1Range(img); ok {
+		t.Error("BL1Range: ok=true despite the header's +0x4 field not matching the body entry's size")
 	}
 }
 

@@ -137,6 +137,16 @@ func (tcc) CarveExpanders() []carve.Expander {
 				}
 				out = append(out, carve.FromReaderAt(lkromChildName(e), io.NewSectionReader(ra, int64(e.Offset), int64(e.Size)), int64(e.Size)))
 			}
+			// BL1's own body-tagged table entry is only its body -- the
+			// real, complete image a BootROM digest/trailer check covers
+			// is that body plus the bl1HeaderSize-byte header immediately
+			// before it (telechips.LKROM.BL1Range's own doc comment). Add
+			// it as a named child alongside the raw per-entry view above,
+			// rather than replacing that view, so a caller can see both
+			// the table's own tiling and the real image it combines into.
+			if off, size, ok := lk.BL1Range(head); ok && int64(off)+int64(size) <= n.Size {
+				out = append(out, carve.FromReaderAt("bl1.bin", io.NewSectionReader(ra, int64(off), int64(size)), int64(size)))
+			}
 			return out, nil
 		},
 	}}

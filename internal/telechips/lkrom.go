@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Layout of the older "ANDROID@TCSBLBS_" bootloader image (lk.rom), confirmed
@@ -40,7 +41,7 @@ import (
 const LKROMVersion = 1
 
 const (
-	lkromMagic      = "ANDROID@"
+	lkromMagic      = "ANDROID@TCSBLBS_" // not just "ANDROID@": tcsb-boot.img starts "ANDROID@KERN"
 	lkromTableOff   = 0x20
 	lkromEntryCount = 9
 	lkromEntrySize  = 16 // one (uint64 offset, uint64 size) pair
@@ -63,7 +64,7 @@ type LKROM struct {
 	Entries    []LKROMEntry // table order; use Sorted() for byte order
 }
 
-// IsLKROM reports whether head begins an "ANDROID@..." LK ROM image (head
+// IsLKROM reports whether head begins an "ANDROID@TCSBLBS_" LK ROM image (head
 // must cover at least the fixed header and table: 0x20+9*16 = 0xb0 bytes).
 func IsLKROM(head []byte) bool {
 	return len(head) >= lkromTableOff+lkromEntryCount*lkromEntrySize && bytes.HasPrefix(head, []byte(lkromMagic))
@@ -87,7 +88,8 @@ func ParseLKROM(data []byte) (*LKROM, error) {
 			Size:       le.Uint64(data[off+8:]),
 			TableIndex: i,
 		}
-		if int(e.Offset) < len(data) {
+		// Compared as uint64: an offset >= 1<<63 casts to a negative int.
+		if e.Offset < uint64(len(data)) {
 			end := int(e.Offset) + lkromTagScanWindow
 			if end > len(data) {
 				end = len(data)
@@ -175,6 +177,58 @@ func (lk *LKROM) Contiguous() bool {
 		}
 	}
 	return true
+}
+
+// bl1HeaderSize is FBOOT's (BL1's) on-disk header size. The LKROM table
+// tiles BL1 as two adjacent entries -- this header, then a body entry
+// tagged bl1TagPrefix -- so neither raw table entry alone is the complete
+// image TCC803x's mask BootROM actually loads and verifies.
+const bl1HeaderSize = 0x200
+
+// bl1TagPrefix identifies the LKROM entry holding BL1's body. findTag's scan
+// window reaches past the header's own exception-vector table into this
+// prefix sitting just inside the body entry's first bytes -- it never
+// matches the header entry, which has no such tag.
+const bl1TagPrefix = "BL1C@"
+
+// BL1Range reports the real, complete BL1/FBOOT image's byte range within
+// the LK ROM data this table was parsed from: bl1HeaderSize bytes of header
+// immediately followed by a body of whatever length the header's own +0x4
+// field declares (gen5w-emus' bootrom/docs/OVERVIEW.md section 5:
+// FBOOT_SIZE(x) = 0x200 + readl(x+4), confirmed against huconn/u-boot's real
+// TCC803x board header) -- not just the bl1TagPrefix-tagged table entry on
+// its own, which is the body alone and is bl1HeaderSize bytes short of the
+// image a BootROM digest/trailer check actually covers.
+//
+// ok is false if no bl1TagPrefix entry exists, it has no immediate
+// predecessor in byte order, that predecessor isn't exactly bl1HeaderSize
+// bytes, or the header's own +0x4 field doesn't match the body entry's own
+// declared size -- any of which means this image's BL1 isn't laid out the
+// way every sample checked so far is, and the caller should fall back to
+// the raw per-entry view rather than trust a guess.
+func (lk *LKROM) BL1Range(data []byte) (offset, size uint64, ok bool) {
+	sorted := lk.Sorted()
+	for i, e := range sorted {
+		if !strings.HasPrefix(e.Tag, bl1TagPrefix) {
+			continue
+		}
+		if i == 0 {
+			return 0, 0, false
+		}
+		header := sorted[i-1]
+		if header.Offset+header.Size != e.Offset || header.Size != bl1HeaderSize {
+			return 0, 0, false
+		}
+		if header.Offset+8 > uint64(len(data)) {
+			return 0, 0, false
+		}
+		bodyLen := binary.LittleEndian.Uint32(data[header.Offset+4:])
+		if uint64(bodyLen) != e.Size {
+			return 0, 0, false
+		}
+		return header.Offset, bl1HeaderSize + uint64(bodyLen), true
+	}
+	return 0, 0, false
 }
 
 // Report is what recon says about a whole LK ROM image, as lines.
