@@ -415,6 +415,14 @@ func Register(es ...Expander) {
 	expanders = append(expanders, es...)
 }
 
+// Prepend adds expanders ahead of all registered so far, so a narrower format
+// is not claimed first by a generic one (zip, ext4, ...) it resembles.
+func Prepend(es ...Expander) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	expanders = append(append([]Expander(nil), es...), expanders...)
+}
+
 // Format returns the expander that claims n, if any.
 func Format(n *Node) (Expander, bool) {
 	regMu.Lock()
