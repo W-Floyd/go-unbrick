@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"math"
 	"os"
 	vpath "path" // aliased: several functions in this file already name a parameter "path"
 	"path/filepath"
@@ -2137,35 +2136,13 @@ func typeLabel(name string, head []byte) string {
 	} else if p > 1 {
 		return fmt.Sprintf("fill %x", head[:p])
 	}
-	if highEntropy(head) {
+	if filetype.HighEntropy(head) {
 		if l, ok := decryptLabel(head); ok {
 			return l
 		}
 		return "encrypted or compressed"
 	}
 	return "unknown"
-}
-
-// highEntropy reports bytes as close to uniform as ciphertext or compressed
-// data, and enough of them to tell: what is left once no format is seen.
-func highEntropy(b []byte) bool {
-	if len(b) < 1024 {
-		return false
-	}
-	var count [256]int
-	for _, c := range b {
-		count[c]++
-	}
-	h := 0.0
-	for _, n := range count {
-		if n > 0 {
-			p := float64(n) / float64(len(b))
-			h -= p * math.Log2(p)
-		}
-	}
-	// A sample of n bytes from a uniform source falls short of 8 bits by
-	// about 255/(2n ln 2); allow a little more.
-	return h > 8-255/(float64(len(b))*math.Ln2)-0.05
 }
 
 // summarize returns a short " — detail" for a node when full data is available;
@@ -2389,7 +2366,7 @@ func reconContainer(path string) error {
 func reconContentFallback(path string, head []byte, bag *facts.Bag) error {
 	// A kernel with no header (the raw ARM Image a zImage unpacks to) is known by its
 	// name and the version banner inside it.
-	if kernelNamed(path) {
+	if bootimg.KernelNamed(path) {
 		if ok, err := reconKernel(path, true); ok || err != nil {
 			return err
 		}
@@ -2402,7 +2379,7 @@ func reconContentFallback(path string, head []byte, bag *facts.Bag) error {
 	// The same kernel under a name that does not say so (a partition called
 	// a7s_boot): it starts with ARM code, and read in full it has the version banner
 	// and a message only a kernel carries.
-	if bootimg.StartsLikeARMKernel(head) && !highEntropy(head) {
+	if bootimg.StartsLikeARMKernel(head) && !filetype.HighEntropy(head) {
 		if ok, err := reconKernel(path, false); ok || err != nil {
 			return err
 		}

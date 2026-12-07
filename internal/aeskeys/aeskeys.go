@@ -16,7 +16,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -75,28 +74,6 @@ func (s Secret) Opens(head []byte) bool {
 	return plain != nil && Proven(plain)
 }
 
-// HighEntropy reports bytes as close to uniform as ciphertext or compressed data, and enough of
-// them to tell: what is left once no format is seen.
-func HighEntropy(b []byte) bool {
-	if len(b) < 1024 {
-		return false
-	}
-	var count [256]int
-	for _, c := range b {
-		count[c]++
-	}
-	h := 0.0
-	for _, n := range count {
-		if n > 0 {
-			p := float64(n) / float64(len(b))
-			h -= p * math.Log2(p)
-		}
-	}
-	// A sample of n bytes from a uniform source falls short of 8 bits by about 255/(2n ln 2);
-	// allow a little more.
-	return h > 8-255/(float64(len(b))*math.Ln2)-0.05
-}
-
 // Proven reports whether plain, decrypted under a candidate secret, is plaintext rather than the
 // uniform noise a wrong key leaves: a known format, a Telechips LK or splash header, or structure
 // (low entropy over enough bytes to tell).
@@ -104,7 +81,7 @@ func Proven(plain []byte) bool {
 	return filetype.Detect(plain) != filetype.Unknown ||
 		bytes.HasPrefix(plain, []byte("ANDROID@")) ||
 		bytes.HasPrefix(plain, []byte("splash\x00")) ||
-		len(plain) >= 1024 && !HighEntropy(plain)
+		len(plain) >= 1024 && !filetype.HighEntropy(plain)
 }
 
 var (
@@ -389,7 +366,7 @@ func Expander() carve.Expander {
 	return carve.Expander{
 		Kind: "encrypted",
 		Match: func(n *carve.Node, head []byte) bool {
-			if filetype.Detect(head) != filetype.Unknown || !HighEntropy(head) {
+			if filetype.Detect(head) != filetype.Unknown || !filetype.HighEntropy(head) {
 				return false
 			}
 			_, ok := open(n, head)

@@ -3,7 +3,10 @@ package analysis
 import (
 	"sync"
 
+	"github.com/W-Floyd/go-unbrick/internal/aeskeys"
 	"github.com/W-Floyd/go-unbrick/internal/androidkeys"
+	"github.com/W-Floyd/go-unbrick/internal/bootimg"
+	"github.com/W-Floyd/go-unbrick/internal/lp"
 	"github.com/W-Floyd/go-unbrick/internal/npkg"
 	"github.com/W-Floyd/go-unbrick/internal/pemfile"
 	"github.com/W-Floyd/go-unbrick/internal/unixauth"
@@ -11,21 +14,17 @@ import (
 	"github.com/W-Floyd/go-unbrick/pkg/analysis/recognize"
 )
 
-// KeyRecognizers are the built-in recognizers for keys and credentials files,
-// in precedence order.
-func KeyRecognizers() []recognize.Recognizer {
+// Recognizers are the built-in recognizers, in precedence order. npkg precedes
+// HKMC: HKMC's recognizer has its own npkg case, which would otherwise make
+// npkg's unreachable.
+func Recognizers() []recognize.Recognizer {
 	return []recognize.Recognizer{
+		bootimg.KernelRecognizer{},
+		lp.Recognizer{},
 		androidkeys.Recognizer{},
 		unixauth.Recognizer{},
 		pemfile.Recognizer{},
-	}
-}
-
-// VendorRecognizers are the built-in recognizers for vendors' own formats, in
-// precedence order. npkg precedes HKMC: HKMC's recognizer has its own npkg
-// case, which would otherwise make npkg's unreachable.
-func VendorRecognizers() []recognize.Recognizer {
-	return []recognize.Recognizer{
+		aeskeys.HexRecognizer{},
 		vendor.MotorolaRecognizer{},
 		npkg.Recognizer{},
 		vendor.HKMCRecognizer{},
@@ -39,12 +38,12 @@ func VendorRecognizers() []recognize.Recognizer {
 
 var recognizersOnce sync.Once
 
-// UseRecognizers registers KeyRecognizers then VendorRecognizers into
-// recognize.Default. Register an embedder's own recognizers before calling it
-// to take precedence over them, after to only fill gaps.
+// UseRecognizers registers Recognizers into recognize.Default. Register an
+// embedder's own recognizers before calling it to take precedence over them,
+// after to only fill gaps.
 func UseRecognizers() {
 	recognizersOnce.Do(func() {
-		for _, r := range append(KeyRecognizers(), VendorRecognizers()...) {
+		for _, r := range Recognizers() {
 			recognize.Default.Register(r)
 		}
 	})

@@ -8,6 +8,7 @@ package filetype
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"unicode/utf8"
 )
 
@@ -203,4 +204,26 @@ func Text(head []byte) (ok, script bool) {
 		i += max(n, 1)
 	}
 	return true, bytes.HasPrefix(head, []byte("#!"))
+}
+
+// HighEntropy reports bytes as close to uniform as ciphertext or compressed data, and enough of
+// them to tell: what is left once no format is seen.
+func HighEntropy(b []byte) bool {
+	if len(b) < 1024 {
+		return false
+	}
+	var count [256]int
+	for _, c := range b {
+		count[c]++
+	}
+	h := 0.0
+	for _, n := range count {
+		if n > 0 {
+			p := float64(n) / float64(len(b))
+			h -= p * math.Log2(p)
+		}
+	}
+	// A sample of n bytes from a uniform source falls short of 8 bits by about 255/(2n ln 2);
+	// allow a little more.
+	return h > 8-255/(float64(len(b))*math.Ln2)-0.05
 }

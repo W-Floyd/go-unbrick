@@ -20,14 +20,10 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/vendor"
 	"github.com/W-Floyd/go-unbrick/pkg/analysis"
 	"github.com/W-Floyd/go-unbrick/pkg/analysis/cache"
-	"github.com/W-Floyd/go-unbrick/pkg/analysis/recognize"
 )
 
-// init registers every content recognizer into recognize.Default, in the
-// order typeLabel's old hand-copied chain tried them (the most complete of
-// the three copies that used to exist). First Claims wins, so order matters;
-// the library's groups keep their own order (see analysis.VendorRecognizers),
-// and the CLI-only recognizers are slotted around them here.
+// init wires the CLI's hooks and registers the built-in recognizers (in
+// analysis.Recognizers' order) into recognize.Default.
 func init() {
 	vendor.ActiveCatalog = activeCatalog
 
@@ -55,13 +51,7 @@ func init() {
 	// actually run the way a hand-maintained number could.
 	cache.VersionFuncs["facts"] = func() int { return reconGraph().Version() }
 
-	rs := []recognize.Recognizer{kernelLabelRecognizer{}, superMetadataRecognizer{}}
-	rs = append(rs, analysis.KeyRecognizers()...)
-	rs = append(rs, hexValueRecognizer{})
-	rs = append(rs, analysis.VendorRecognizers()...)
-	for _, r := range rs {
-		recognize.Default.Register(r)
-	}
+	analysis.UseRecognizers()
 }
 
 // cachedTypeLabel wraps typeLabel through pkg/analysis/cache's Label domain

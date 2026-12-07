@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/aes"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/W-Floyd/go-unbrick/internal/aeskeys"
 	"github.com/W-Floyd/go-unbrick/internal/carve"
+	"github.com/W-Floyd/go-unbrick/internal/filetype"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
 	"github.com/W-Floyd/go-unbrick/internal/vendor"
 	"github.com/W-Floyd/go-unbrick/internal/zippasswords"
@@ -74,7 +74,7 @@ func decryptLabel(head []byte) (string, bool) {
 			l = "LK bootloader"
 		case bytes.HasPrefix(plain, []byte("splash\x00")):
 			l = "splash image"
-		case l == "unknown" && !highEntropy(plain):
+		case l == "unknown" && !filetype.HighEntropy(plain):
 			// A wrong key leaves uniform noise; structure after decrypting is the
 			// key's proof even where the format has no signature here.
 			l = "data"
@@ -151,39 +151,7 @@ func printEncryptedFS(path string, m srcfile.Member, indent string, clear func()
 	return true
 }
 
-// knownSecret names the loaded secret whose key or IV is b.
-func knownSecret(b []byte) (string, bool) {
-	if len(b) == 0 {
-		return "", false
-	}
-	for _, s := range aeskeys.Secrets() {
-		if bytes.Equal(s.Key, b) || bytes.Equal(s.IV, b) {
-			return strings.TrimSuffix(s.Name, " (zero IV)"), true
-		}
-	}
-	return "", false
-}
+func init() { aeskeys.MarkNew = func(s string) string { return render(styleGood.Bold(true), s) } }
 
 // datStatus marks a value from the package as known (and as which secret) or as new.
-func datStatus(v string) string {
-	if name, ok := knownSecret(vendor.DatBytes(v)); ok {
-		return v + " — known: " + name
-	}
-	return render(styleGood.Bold(true), v+" — NEW")
-}
-
-// hexValue is the bytes of a file that is one hex string of a key or IV length
-// (iv.dat, image.dat), with ok false for anything else.
-func hexValue(head []byte) ([]byte, bool) {
-	t := strings.TrimSpace(string(head))
-	if len(t) != 32 && len(t) != 48 && len(t) != 64 {
-		return nil, false
-	}
-	b, err := hex.DecodeString(t)
-	return b, err == nil
-}
-
-// hexValueLabel names such a file by what its length makes it.
-func hexValueLabel(b []byte) string {
-	return fmt.Sprintf("hex key or IV (%d bytes)", len(b))
-}
+func datStatus(v string) string { return aeskeys.Status(v, vendor.DatBytes(v)) }
