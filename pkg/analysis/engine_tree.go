@@ -109,8 +109,7 @@ func diffRoot(p string) (*carve.Node, error) {
 	return OpenRoot(p)
 }
 
-// dirNode is a directory as a carve node, hidden entries left out as in a
-// directory recon.
+// dirNode is a directory as a carve node, dot-names included as in ListDir.
 func dirNode(dir string) (*carve.Node, error) {
 	dprog.at(dir, false)
 	des, err := infile.ReadDir(dir)
@@ -119,9 +118,6 @@ func dirNode(dir string) (*carve.Node, error) {
 	}
 	var kids []*carve.Node
 	for _, d := range des {
-		if strings.HasPrefix(d.Name(), ".") {
-			continue
-		}
 		full := infile.Join(dir, d.Name())
 		var k *carve.Node
 		if d.IsDir() {

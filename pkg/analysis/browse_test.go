@@ -49,7 +49,7 @@ func TestListDirAndOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := entryNames(l); got != "data.json notes.txt pkg.tar sub" {
+	if got := entryNames(l); got != ".hidden data.json notes.txt pkg.tar sub" {
 		t.Fatalf("level: %s", got)
 	}
 	by := map[string]BrowseEntry{}

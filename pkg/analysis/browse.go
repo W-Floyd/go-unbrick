@@ -72,7 +72,8 @@ type BrowseLevel struct {
 }
 
 // ListDir lists a directory on disk: directories, then files with their type
-// labels, hidden entries left out and skip applied.
+// labels, skip applied. Dot-names are listed: firmware ships real content under
+// them (.lge.upgrade.xml.enc).
 func ListDir(dir string, skip []string) (*BrowseLevel, error) {
 	des, err := infile.ReadDir(dir)
 	if err != nil {
@@ -82,9 +83,6 @@ func ListDir(dir string, skip []string) (*BrowseLevel, error) {
 	l := &BrowseLevel{Title: filepath.Base(dir), Dir: dir}
 	probes := 0
 	for _, d := range des {
-		if d.Name() != "." && strings.HasPrefix(d.Name(), ".") {
-			continue
-		}
 		full := infile.Join(dir, d.Name())
 		if d.IsDir() {
 			l.Entries = append(l.Entries, BrowseEntry{Name: d.Name(), Size: -1, Dir: true, Openable: true, OSPath: full})
