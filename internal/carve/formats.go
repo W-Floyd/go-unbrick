@@ -48,7 +48,10 @@ import (
 // them changes in a way that could change what is reported for bytes already
 // seen. One number for the whole chain, not per-Expander, since they're all
 // registered -- and so all versioned -- together, right here.
-const FormatsVersion = 2
+// 3: ext4 now reads indirect-mapped (non-extent) inodes, multi-group images
+// (ceiling group count, 32-byte descriptors) and hash-tree directories, so
+// images stored opaque before now open and must be re-read.
+const FormatsVersion = 3
 
 func init() {
 	Register(
