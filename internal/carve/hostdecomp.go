@@ -10,14 +10,15 @@ import (
 )
 
 // HostDecomp lets decompression run through a faster tool already on the host
-// (lbzip2, pbzip2, bzip2, pigz) in place of the pure-Go decoder, which is
+// (lbzip2, bzip2, pigz) in place of the pure-Go decoder, which is
 // single-threaded and about half the speed of the C bzip2. Transparent: with no
 // such tool, or UNBRICK_NO_HOST_DECOMP set, the Go decoder is used as before.
 var HostDecomp = os.Getenv("UNBRICK_NO_HOST_DECOMP") == ""
 
-// hostCodecs lists, per format, the tools to try in order of speed.
+// hostCodecs lists, per format, the tools to try in order of speed. Not pbzip2: from a pipe, with
+// trailing garbage after the stream, it drops output it already decoded.
 var hostCodecs = map[string][][]string{
-	"bzip2": {{"lbzip2", "-dc"}, {"pbzip2", "-dc"}, {"bzip2", "-dc"}},
+	"bzip2": {{"lbzip2", "-dc"}, {"bzip2", "-dc"}},
 	"gzip":  {{"pigz", "-dc"}},
 }
 
