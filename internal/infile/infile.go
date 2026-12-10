@@ -94,7 +94,11 @@ func Open(p string) (*File, error) {
 		f.Close()
 		return nil, err
 	}
-	return &File{SectionReader: io.NewSectionReader(f, 0, fi.Size()), name: p, closer: f}, nil
+	var at io.ReaderAt = f
+	if c := counterFor(p); c != nil {
+		at = countedReaderAt{f, c}
+	}
+	return &File{SectionReader: io.NewSectionReader(at, 0, fi.Size()), name: p, closer: f}, nil
 }
 
 // Stat is os.Stat; an http URL is never a directory.

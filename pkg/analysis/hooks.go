@@ -5,6 +5,7 @@ import (
 
 	"github.com/W-Floyd/go-unbrick/internal/carve"
 	"github.com/W-Floyd/go-unbrick/internal/filetype"
+	"github.com/W-Floyd/go-unbrick/internal/infile"
 )
 
 // The comparison engine reaches its host through these, so an embedding tool can
@@ -33,3 +34,7 @@ func HumanBytes(n int64) string {
 }
 
 func humanBytes(n int64) string { return HumanBytes(n) }
+
+// CountReads counts the bytes read from the local file at osPath, by whatever opens it after the call (listing
+// what is inside it included) until stop: progress for work that is not a stream the caller could count itself.
+func CountReads(osPath string) (read func() int64, stop func()) { return infile.CountReads(osPath) }
