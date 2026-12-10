@@ -48,59 +48,10 @@ func Open(ra io.ReaderAt, size int64) (*FS, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !sb.Is64Bit() {
-		gdt := int64(sb.Data().SFirstDataBlock+1) * int64(sb.BlockSize())
-		w, err := widen(f.ra, gdt, int64(sb.BlockGroupCount()))
-		if err != nil {
-			return nil, err
-		}
-		r = io.NewSectionReader(w, 0, f.size)
-	}
 	if f.bgdl, err = ext4.NewBlockGroupDescriptorListWithReadSeeker(r, sb); err != nil {
 		return nil, err
 	}
 	return f, nil
-}
-
-// widened presents a 32-byte group descriptor table at the 64-byte stride
-// go-ext4 always reads it at, which without the 64bit feature puts every
-// group past the first at the wrong inode table.
-type widened struct {
-	io.ReaderAt
-	off   int64
-	table []byte
-}
-
-func widen(ra io.ReaderAt, off, groups int64) (widened, error) {
-	raw := make([]byte, groups*32)
-	if _, err := ra.ReadAt(raw, off); err != nil {
-		return widened{}, err
-	}
-	table := make([]byte, groups*64)
-	for g := int64(0); g < groups; g++ {
-		copy(table[g*64:], raw[g*32:g*32+32])
-	}
-	return widened{ra, off, table}, nil
-}
-
-func (w widened) ReadAt(p []byte, off int64) (int, error) {
-	end := w.off + int64(len(w.table))
-	if off+int64(len(p)) <= w.off || off >= end {
-		return w.ReaderAt.ReadAt(p, off)
-	}
-	n := 0
-	if off < w.off {
-		k, err := w.ReaderAt.ReadAt(p[:w.off-off], off)
-		if n += k; err != nil {
-			return n, err
-		}
-	}
-	n += copy(p[n:], w.table[off+int64(n)-w.off:])
-	if n < len(p) {
-		k, err := w.ReaderAt.ReadAt(p[n:], off+int64(n))
-		return n + k, err
-	}
-	return n, nil
 }
 
 // flexOverlay reports the flex_bg feature set, which go-ext4 insists on but
