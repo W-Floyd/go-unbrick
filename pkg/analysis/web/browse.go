@@ -36,11 +36,11 @@ type BrowseOptions struct {
 	// Recon, when set, adds a report to the preview of every file, run in the
 	// background.
 	Recon ReconFunc
-	// OnRead, when set, is told the sha256 and size of an entry's whole content the moment a download
+	// OnRead, when set, is told the sha256, md5, sha1 and size of an entry's whole content the moment a download
 	// (GET /api/raw?download=1) has read all of it: the handler has to read it anyway, so a host that
 	// keeps its own content-hash cache can save the bytes it was going to compute itself. Not called for
 	// the capped inline preview of an image, which never reads the whole entry.
-	OnRead func(e analysis.BrowseEntry, sha256 string, size int64)
+	OnRead func(e analysis.BrowseEntry, sha256, md5, sha1 string, size int64)
 	// Redact is applied to the errors the handler sends (see Options.Redact).
 	Redact func(string) string
 	// ReconFull, when set, adds a "download" button to an entry: its report is made again by

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/md5"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -207,15 +209,16 @@ func TestBrowsePreviewOfABinaryListsItsStrings(t *testing.T) {
 	}
 }
 
-// A download has OnRead told the sha256 of the whole entry, only once it is all read; an inline image preview
+// A download has OnRead told the digests of the whole entry, only once it is all read; an inline image preview
 // (never the whole file, and not a download) does not call it.
 func TestBrowseRawDownloadCallsOnRead(t *testing.T) {
 	var got []string
-	srv := browseServe(t, BrowseOptions{OnRead: func(e analysis.BrowseEntry, sha256 string, size int64) {
-		got = append(got, fmt.Sprintf("%s:%s:%d", e.Name, sha256, size))
+	srv := browseServe(t, BrowseOptions{OnRead: func(e analysis.BrowseEntry, sha256, md5, sha1 string, size int64) {
+		got = append(got, fmt.Sprintf("%s:%s:%s:%s:%d", e.Name, sha256, md5, sha1, size))
 	}})
 	body := "hello <b>world</b>\n"
-	want := sha256Hex([]byte(body))
+	m5, s1 := md5.Sum([]byte(body)), sha1.Sum([]byte(body))
+	want := sha256Hex([]byte(body)) + ":" + hex.EncodeToString(m5[:]) + ":" + hex.EncodeToString(s1[:])
 	resp, err := http.Get(srv.URL + "/api/raw?name=notes.txt&download=1")
 	if err != nil {
 		t.Fatal(err)

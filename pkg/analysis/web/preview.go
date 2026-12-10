@@ -2,6 +2,8 @@ package web
 
 import (
 	"bytes"
+	"crypto/md5"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -104,7 +106,7 @@ func buildPreview(e analysis.BrowseEntry, raw bool, previewCap, inlineCap int64,
 
 // serveRaw streams an entry: an image inline (capped), a PDF inline (if under the
 // cap), or any file as a download if the caller may.
-func serveRaw(w http.ResponseWriter, r *http.Request, e analysis.BrowseEntry, imageCap int64, allowDownload func(*http.Request) bool, onRead func(e analysis.BrowseEntry, sha256 string, size int64), fail func(http.ResponseWriter, int, error)) {
+func serveRaw(w http.ResponseWriter, r *http.Request, e analysis.BrowseEntry, imageCap int64, allowDownload func(*http.Request) bool, onRead func(e analysis.BrowseEntry, sha256, md5, sha1 string, size int64), fail func(http.ResponseWriter, int, error)) {
 	if e.Dir || (e.OSPath == "" && e.Node == nil) {
 		fail(w, http.StatusBadRequest, errors.New("nothing to read"))
 		return
@@ -140,13 +142,13 @@ func serveRaw(w http.ResponseWriter, r *http.Request, e analysis.BrowseEntry, im
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		body = io.LimitReader(body, imageCap)
 	}
-	var h hash.Hash
+	var hs, hm, h1 hash.Hash
 	if download && onRead != nil {
-		h = sha256.New()
-		body = io.TeeReader(body, h)
+		hs, hm, h1 = sha256.New(), md5.New(), sha1.New()
+		body = io.TeeReader(body, io.MultiWriter(hs, hm, h1))
 	}
 	n2, err := io.Copy(w, body)
-	if h != nil && err == nil {
-		onRead(e, hex.EncodeToString(h.Sum(nil)), n2) // the whole entry has now been read, successfully
+	if hs != nil && err == nil { // the whole entry has now been read, successfully
+		onRead(e, hex.EncodeToString(hs.Sum(nil)), hex.EncodeToString(hm.Sum(nil)), hex.EncodeToString(h1.Sum(nil)), n2)
 	}
 }
