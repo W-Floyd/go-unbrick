@@ -75,6 +75,9 @@ func TestWalkNested(t *testing.T) {
 		"META-INF/x/y.txt": []byte("deflated"),
 	}, map[string]bool{"rom.tar": true})
 	root := FromBytes("pkg.zip", pkg)
+	old := SeekDeflateAbove
+	t.Cleanup(func() { SeekDeflateAbove = old })
+	SeekDeflateAbove = 64 // rom.tar.gz is read through checkpoints, not buffered
 
 	for _, p := range []string{"rom.tar/images/vbmeta.img", "rom.tar.gz/rom.tar/images/vbmeta.img", "avb.bz2/avb"} {
 		n, err := root.Walk(p)
@@ -96,10 +99,19 @@ func TestWalkNested(t *testing.T) {
 	if kind != "zip" || len(kids) != 4 || err != nil {
 		t.Errorf("Children = %s %d %v", kind, len(kids), err)
 	}
-	// A stored member is read in place, not buffered.
-	n, _ := root.Walk("rom.tar")
-	if n.at == nil {
-		t.Error("stored zip member has no ReaderAt")
+	// A stored member is read in place, and a large deflated one through checkpoints: neither is buffered.
+	for _, p := range []string{"rom.tar", "rom.tar.gz"} {
+		n, _ := root.Walk(p)
+		ra, err := n.ReaderAt()
+		if _, buffered := ra.(*bytes.Reader); err != nil || buffered {
+			t.Errorf("%s: ReaderAt %T, %v", p, ra, err)
+		}
+		if got := make([]byte, 4); err == nil {
+			ra.ReadAt(got, n.Size-4)
+			if want := read(t, n)[n.Size-4:]; !bytes.Equal(got, want) {
+				t.Errorf("%s: last 4 bytes %x, want %x", p, got, want)
+			}
+		}
 	}
 }
 

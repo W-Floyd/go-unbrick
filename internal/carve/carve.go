@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/W-Floyd/go-unbrick/internal/deflseek"
 	"github.com/W-Floyd/go-unbrick/internal/infile"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
 )
@@ -245,6 +246,16 @@ func (n *Node) ReaderAt() (io.ReaderAt, error) {
 	if at, _ := n.random(); at != nil {
 		return at, nil
 	}
+	if n.Size > SeekDeflateAbove {
+		if d := n.deflated(); d != nil {
+			n.mu.Lock()
+			defer n.mu.Unlock()
+			if n.at == nil {
+				n.at = deflseek.New(d.R, d.Start, d.End, n.Size)
+			}
+			return n.at, nil
+		}
+	}
 	if n.Size > MaxBuffer && infile.FullDownload {
 		progress("unpacking %s (%d MiB) to a temporary file in %s", n.Name, n.Size>>20, os.TempDir())
 		f, err := spool(n)
@@ -270,6 +281,11 @@ func (n *Node) ReaderAt() (io.ReaderAt, error) {
 	n.setRandom(br, int64(len(b)))
 	return br, nil
 }
+
+// SeekDeflateAbove is the size past which a deflated zip member is read at
+// random through checkpoints (deflseek) instead of being held whole: an 11 GiB
+// ext4 image in a ccNC zip pinned its full size in RAM per open.
+var SeekDeflateAbove int64 = 64 << 20
 
 // memSpill is how much of a decompressed stream of unknown size is held in
 // memory before the rest goes to a temporary file: ReadAll of a multi-GiB tar
