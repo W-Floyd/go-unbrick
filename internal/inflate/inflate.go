@@ -7,6 +7,7 @@
 package inflate
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,7 @@ type Decoder struct {
 	flag [winSize]uint8
 	out  int64
 	unk  int // unknown bytes among the last winSize of output, placeholder included
+	inv  int // invalid (before-the-stream) bytes among them
 
 	exactFrom int64
 
@@ -96,6 +98,7 @@ func NewExact(r io.ReaderAt, bit int64, hist []byte) *Decoder {
 		d.flag[i] = invalid
 	}
 	hist = hist[max(0, len(hist)-winSize):]
+	d.inv = winSize - len(hist)
 	for i, b := range hist {
 		j := (i - len(hist)) & winMask
 		d.ring[j] = b
@@ -151,6 +154,16 @@ func (d *Decoder) StoredBlocks() int { return d.storedBlocks }
 const maxBuf = 64 << 10
 
 func (d *Decoder) fill() {
+	if d.nbits <= 56 && d.be-d.bp >= 8 { // whole bytes at once; the loop below is for buffer edges
+		k := (64 - d.nbits) / 8
+		v := binary.LittleEndian.Uint64(d.buf[d.bp:])
+		if k < 8 {
+			v &= 1<<(8*k) - 1
+		}
+		d.bits |= v << d.nbits
+		d.bp += int(k)
+		d.nbits += 8 * k
+	}
 	for d.nbits <= 56 {
 		if d.bp == d.be {
 			if d.eof {
@@ -204,6 +217,9 @@ func (d *Decoder) getBits(n uint) (int, error) {
 
 func (d *Decoder) emit(b byte, f uint8) {
 	j := d.out & winMask
+	if d.flag[j] == invalid {
+		d.inv--
+	}
 	if d.unk > 0 {
 		if d.flag[j] == unknown {
 			d.unk--
@@ -233,6 +249,11 @@ func (d *Decoder) read(p []byte, unk []bool) (int, error) {
 	}
 	n := 0
 	for n < len(p) && d.err == nil {
+		if d.unk == 0 && d.inv == 0 {
+			if n = d.fast(p, n); n == len(p) || d.err != nil {
+				break
+			}
+		}
 		switch {
 		case d.copyLen > 0:
 			for d.copyLen > 0 && n < len(p) {
@@ -291,6 +312,91 @@ func (d *Decoder) read(p []byte, unk []bool) (int, error) {
 		return n, d.err
 	}
 	return n, nil
+}
+
+// fast decodes into p[n:] while the history is all known, which stays so: no
+// flags to keep, and one refill per symbol. It returns where it stopped, at a
+// state it leaves to read: a block header, a stored block, the stream end, or
+// the last bits of input.
+func (d *Decoder) fast(p []byte, n int) int {
+	for n < len(p) {
+		if d.copyLen > 0 {
+			k := min(d.copyLen, len(p)-n)
+			dst := int(d.out & winMask)
+			src := (dst - d.copyDist) & winMask
+			if c := min(k, d.copyDist, winSize-dst, winSize-src); c >= 8 {
+				k = c // neither overlaps the other nor wraps: one move
+				copy(d.ring[dst:dst+k], d.ring[src:src+k])
+				copy(p[n:], d.ring[dst:dst+k])
+				d.out += int64(k)
+			} else {
+				for i := range k {
+					b := d.ring[(d.out-int64(d.copyDist))&winMask]
+					d.ring[d.out&winMask] = b
+					d.out++
+					p[n+i] = b
+				}
+			}
+			n += k
+			d.copyLen -= k
+			continue
+		}
+		if d.state != stHuff {
+			return n
+		}
+		if d.nbits < 48 { // a length and distance with their extra bits
+			d.fill()
+		}
+		if d.over > 0 || d.err != nil {
+			return n
+		}
+		e := d.lit.t[d.bits&(1<<d.lit.width-1)]
+		l := uint(e & 15)
+		if l == 0 {
+			return n // read reports the invalid code
+		}
+		d.bits >>= l
+		d.nbits -= l
+		sym := int(e >> 4)
+		switch {
+		case sym < 256:
+			d.ring[d.out&winMask] = byte(sym)
+			d.out++
+			p[n] = byte(sym)
+			n++
+			continue
+		case sym == 256:
+			d.endBlock()
+			continue
+		}
+		sym -= 257
+		if sym >= len(lenBase) {
+			d.err = errCorrupt
+			return n
+		}
+		x := lenExtra[sym]
+		length := lenBase[sym] + int(d.bits&(1<<x-1))
+		d.bits >>= x
+		d.nbits -= x
+		e = d.dist.t[d.bits&(1<<d.dist.width-1)]
+		l = uint(e & 15)
+		if l == 0 {
+			d.err = fmt.Errorf("%w: invalid code", errCorrupt)
+			return n
+		}
+		d.bits >>= l
+		d.nbits -= l
+		ds := int(e >> 4)
+		if ds >= len(distBase) {
+			d.err = errCorrupt
+			return n
+		}
+		x = distExtra[ds]
+		d.copyLen, d.copyDist = length, distBase[ds]+int(d.bits&(1<<x-1))
+		d.bits >>= x
+		d.nbits -= x
+	}
+	return n
 }
 
 func (d *Decoder) endBlock() {

@@ -214,3 +214,18 @@ func pigzRaw(data []byte) []byte {
 	gz := pigztest.Gzip(data, 128<<10)
 	return gz[10 : len(gz)-8]
 }
+
+func BenchmarkExact(b *testing.B) {
+	data := sample(32 << 20)
+	var out bytes.Buffer
+	w, _ := flate.NewWriter(&out, 6)
+	w.Write(data)
+	w.Close()
+	comp := out.Bytes()
+	b.SetBytes(int64(len(data)))
+	for b.Loop() {
+		if n, err := io.Copy(io.Discard, NewExact(bytes.NewReader(comp), 0, nil)); err != nil || n != int64(len(data)) {
+			b.Fatal(n, err)
+		}
+	}
+}
