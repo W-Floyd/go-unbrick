@@ -26,7 +26,9 @@ var (
 	Every int64 = 4 << 20
 	// CacheBytes bounds the decoded intervals kept per reader. Filesystem
 	// metadata is read in small scattered pieces, often from one interval.
-	CacheBytes int64 = 32 << 20
+	// Hashing every file of an 11 GiB ext4 image took 51 s at 32 MiB, 39 s at
+	// 128 MiB and 36 s at 512 MiB.
+	CacheBytes int64 = 128 << 20
 )
 
 type checkpoint struct {
