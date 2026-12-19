@@ -75,13 +75,21 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 // Without AutoDeepen nothing goes deeper on its own, and a focus does nothing.
 func TestNoAutoDeepenLeavesWhatTheDepthLeftOut(t *testing.T) {
 	a, b := nestedDirs(t)
-	r := Start(Config{A: a, B: b, Depth: 1})
-	<-r.Done()
-	e := r.Entries(r.Root(), false)[0]
-	r.Focus(e)
-	time.Sleep(300 * time.Millisecond)
-	if e := r.Entries(r.Root(), false)[0]; e.Compared || e.Pending {
-		t.Errorf("went deeper unasked: %+v", e)
+	ia, ib := asInputs(t, a), asInputs(t, b)
+	for kind := range ia {
+		t.Run(kind, func(t *testing.T) {
+			r := Start(Config{A: ia[kind], B: ib[kind], Depth: 1})
+			<-r.Done()
+			if err := r.Err(); err != nil {
+				t.Fatal(err)
+			}
+			e := r.Entries(r.Root(), false)[0]
+			r.Focus(e)
+			time.Sleep(300 * time.Millisecond)
+			if e := r.Entries(r.Root(), false)[0]; e.Compared || e.Pending {
+				t.Errorf("went deeper unasked: %+v", e)
+			}
+		})
 	}
 }
 

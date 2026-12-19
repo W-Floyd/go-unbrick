@@ -145,6 +145,9 @@ func WalkSSH(root string) ([]string, error) {
 // ReadDir is os.ReadDir for a local directory or an ssh:// one. Symlinks to
 // directories are reported as directories.
 func ReadDir(dir string) ([]fs.DirEntry, error) {
+	if IsVirtual(dir) {
+		return readDirVirtual(dir)
+	}
 	if !IsSSH(dir) {
 		return os.ReadDir(dir)
 	}
@@ -170,6 +173,9 @@ func ReadDir(dir string) ([]fs.DirEntry, error) {
 
 // Join is filepath.Join for a directory and an entry in it, ssh:// included.
 func Join(dir, name string) string {
+	if IsVirtual(dir) {
+		return path.Join(dir, name)
+	}
 	if !IsSSH(dir) {
 		return filepath.Join(dir, name)
 	}
@@ -184,8 +190,8 @@ func Join(dir, name string) string {
 // changes when the bytes do (size and mtime; an http object's ETag or
 // Last-Modified). "" when it cannot be determined, which disables caching.
 func Identity(p string) string {
-	if v, ok := lookupVirtual(p); ok {
-		return v.id
+	if IsVirtual(p) {
+		return identityVirtual(p)
 	}
 	switch {
 	case isHTTP(p):

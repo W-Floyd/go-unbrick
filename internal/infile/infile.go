@@ -40,6 +40,9 @@ func Base(p string) string {
 	if v, ok := lookupVirtual(p); ok {
 		return path.Base(v.name)
 	}
+	if IsVirtual(p) {
+		return path.Base(p)
+	}
 	if !IsRemote(p) {
 		return filepath.Base(p)
 	}

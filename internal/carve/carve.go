@@ -106,6 +106,18 @@ func ForgetRoots() {
 	roots.Unlock()
 }
 
+// ForgetRootsUnder drops the root nodes Open has kept for root and the paths below it: for an input that is going
+// away (infile.RegisterVirtualFS's release), whose nodes would otherwise keep its readers.
+func ForgetRootsUnder(root string) {
+	roots.Lock()
+	for p := range roots.m {
+		if p == root || strings.HasPrefix(p, root+"/") {
+			delete(roots.m, p)
+		}
+	}
+	roots.Unlock()
+}
+
 var roots = struct {
 	sync.Mutex
 	m map[string]*Node

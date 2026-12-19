@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -35,6 +36,15 @@ func browseFixture(t *testing.T) string {
 	return dir
 }
 
+// asInputs is dir as each kind of input that lists as a directory: on disk, and
+// through RegisterFS as a tree that is not.
+func asInputs(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	root, release := RegisterFS(filepath.Base(dir), os.DirFS(dir), nil)
+	t.Cleanup(release)
+	return map[string]string{"disk": dir, "fs": root}
+}
+
 func entryNames(l *BrowseLevel) string {
 	var n []string
 	for _, e := range l.Entries {
@@ -44,7 +54,12 @@ func entryNames(l *BrowseLevel) string {
 }
 
 func TestListDirAndOpen(t *testing.T) {
-	dir := browseFixture(t)
+	for kind, dir := range asInputs(t, browseFixture(t)) {
+		t.Run(kind, func(t *testing.T) { testListDirAndOpen(t, dir) })
+	}
+}
+
+func testListDirAndOpen(t *testing.T, dir string) {
 	l, err := ListDir(dir, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +102,12 @@ func TestListDirAndOpen(t *testing.T) {
 }
 
 func TestBrowserLevelsByPathAndReading(t *testing.T) {
-	dir := browseFixture(t)
+	for kind, dir := range asInputs(t, browseFixture(t)) {
+		t.Run(kind, func(t *testing.T) { testBrowserLevelsByPathAndReading(t, dir) })
+	}
+}
+
+func testBrowserLevelsByPathAndReading(t *testing.T, dir string) {
 	b, err := NewBrowser(dir, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +137,7 @@ func TestBrowserLevelsByPathAndReading(t *testing.T) {
 		t.Error("plain text pretty-printed")
 	}
 	// A tar (not a directory) is a valid input too.
-	tb, err := NewBrowser(filepath.Join(dir, "pkg.tar"), nil)
+	tb, err := NewBrowser(path.Join(dir, "pkg.tar"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
