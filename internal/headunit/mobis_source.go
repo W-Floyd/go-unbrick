@@ -1,4 +1,4 @@
-package vendor
+package headunit
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/W-Floyd/go-unbrick/internal/facts"
-	"github.com/W-Floyd/go-unbrick/internal/srcfile"
+	"github.com/W-Floyd/go-unbrick/internal/srctree"
 )
 
 // Facts of a Mobis open-source release (a GPL source drop beside a head unit's
@@ -248,12 +248,12 @@ func sourceProduct(dirs []string) string {
 
 // learnSourceRelease folds a source release's layout and any notices into the
 // bag. A firmware package is not a source tree and adds nothing.
-func learnSourceRelease(pkg PackageAccess, bag *facts.Bag) {
+func learnSourceRelease(pkg Access, bag *facts.Bag) {
 	names := make([]string, 0, len(pkg.Names))
 	for n := range pkg.Names {
 		names = append(names, n)
 	}
-	if !srcfile.IsSourceTree(names) {
+	if !srctree.Is(names) {
 		return
 	}
 	comps, notices, dirs := sourceRelease(pkg.Names)

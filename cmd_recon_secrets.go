@@ -13,8 +13,8 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/aeskeys"
 	"github.com/W-Floyd/go-unbrick/internal/carve"
 	"github.com/W-Floyd/go-unbrick/internal/filetype"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
-	"github.com/W-Floyd/go-unbrick/internal/vendor"
 	"github.com/W-Floyd/go-unbrick/internal/zippasswords"
 )
 
@@ -154,4 +154,4 @@ func printEncryptedFS(path string, m srcfile.Member, indent string, clear func()
 func init() { aeskeys.MarkNew = func(s string) string { return render(styleGood.Bold(true), s) } }
 
 // datStatus marks a value from the package as known (and as which secret) or as new.
-func datStatus(v string) string { return aeskeys.Status(v, vendor.DatBytes(v)) }
+func datStatus(v string) string { return aeskeys.Status(v, headunit.DatBytes(v)) }

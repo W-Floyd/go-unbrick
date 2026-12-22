@@ -61,6 +61,8 @@ var (
 	CustomerSigned  = Key[bool]("customer_signed")
 	SecurityVersion = Key[int]("security_version")
 	SoftwareVersion = Key[string]("software_version")
+	// ModemVersion is the baseband build a package ships.
+	ModemVersion = Key[string]("modem_version")
 
 	BuildFingerprint = Key[string]("build_fingerprint")
 	// SystemFingerprint is ro.system.build.fingerprint from a partition's

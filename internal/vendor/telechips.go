@@ -7,6 +7,8 @@ import (
 
 	"github.com/W-Floyd/go-unbrick/internal/blankflash"
 	"github.com/W-Floyd/go-unbrick/internal/carve"
+	"github.com/W-Floyd/go-unbrick/internal/facts"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/infile"
 	"github.com/W-Floyd/go-unbrick/internal/telechips"
 )
@@ -31,6 +33,9 @@ func (tcc) HarvestStock(TargetSource) (*blankflash.Target, error) {
 func (tcc) Assemble(*blankflash.Donor, *blankflash.Target, AssembleOptions) (*blankflash.ForgeResult, error) {
 	return nil, ErrUnsupported
 }
+
+// LearnPackage implements PackageLearner.
+func (tcc) LearnPackage(pkg PackageAccess, bag *facts.Bag) { headunit.LearnTelechips(pkg, bag) }
 
 // tccArtifact recognises the SoC's boot stages from their first bytes: the signed
 // wrapper of the BL stages (BL3 is a U-Boot), and the older LK bootloader.

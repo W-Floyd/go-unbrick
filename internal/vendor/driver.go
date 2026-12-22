@@ -20,6 +20,7 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/catalog"
 	"github.com/W-Floyd/go-unbrick/internal/facts"
 	"github.com/W-Floyd/go-unbrick/internal/fastboot"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/library"
 	"github.com/W-Floyd/go-unbrick/internal/unlock"
 )
@@ -428,15 +429,8 @@ type StockExploder interface {
 }
 
 // PackageAccess is what a driver may read of an archive package without knowing
-// how it is opened: its member names, a member's bytes (nil if absent), and
-// whether encrypted members can be read through (a key is loaded). Read may
-// load keys as a side effect, so Decrypts is asked after the first Read.
-type PackageAccess struct {
-	Names    map[string]bool
-	Read     func(name string) []byte
-	List     func(dir string) []string // names inside a member that is itself a container
-	Decrypts func() bool
-}
+// how it is opened.
+type PackageAccess = headunit.Access
 
 // PackageLearner is an optional Driver capability: folding the component
 // versions and build facts a vendor's package carries in its own members into

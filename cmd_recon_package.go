@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/W-Floyd/go-unbrick/internal/facts"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
 	"github.com/W-Floyd/go-unbrick/internal/vendor"
 )
@@ -58,7 +59,7 @@ func learnPackageFacts(path string, bag *facts.Bag) {
 // two-level SHA-224, see vendor.HyundaiSHA224) against the package's own
 // members. Entries under "./system" and "./micom/..." name the decrypted
 // files, which this package carries only as enc_-prefixed ciphertext (see
-// vendor.ParseUpdateInfoEntries) - those just can't be found by this name
+// headunit.ParseUpdateInfoEntries) - those just can't be found by this name
 // and are silently skipped, not reported as mismatches.
 func verifyUpdateInfo(pkg vendor.PackageAccess) {
 	for name := range pkg.Names {
@@ -71,7 +72,7 @@ func verifyUpdateInfo(pkg vendor.PackageAccess) {
 		}
 		var bad []string
 		checked, skipped := 0, 0
-		for _, e := range vendor.ParseUpdateInfoEntries(data) {
+		for _, e := range headunit.ParseUpdateInfoEntries(data) {
 			p := strings.TrimPrefix(e.Dir, "./") + "/" + e.Name
 			b := pkg.Read(p)
 			if b == nil {

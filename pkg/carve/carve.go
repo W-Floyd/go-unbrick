@@ -1,7 +1,7 @@
 // Package carve is what a program outside this module needs to add its own
 // container formats to the engine: the node and expander types, the
-// constructors an Expand uses for its children, and registration. The rest of
-// the carver stays internal.
+// constructors an Expand uses for its children, and registration; and to have
+// pkg/facts read a package through it. The rest of the carver stays internal.
 package carve
 
 import (

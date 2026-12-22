@@ -1,4 +1,4 @@
-package vendor
+package headunit
 
 import (
 	"reflect"

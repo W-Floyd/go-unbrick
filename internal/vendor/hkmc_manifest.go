@@ -6,6 +6,8 @@ import (
 	vpath "path"
 	"strconv"
 	"strings"
+
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 )
 
 const (
@@ -21,7 +23,7 @@ func (hkmc) Manifests(pkg PackageAccess) []FileClaim {
 		base := name[strings.LastIndex(name, "/")+1:]
 		switch {
 		case name == "update.info":
-			for _, e := range ParseUpdateInfoEntries(pkg.Read(name)) {
+			for _, e := range headunit.ParseUpdateInfoEntries(pkg.Read(name)) {
 				out = append(out, FileClaim{Path: vpath.Join(e.Dir, e.Name), Size: -1, Algo: algoHyundaiSHA224, Sum: e.Hash})
 			}
 		case strings.HasSuffix(base, "TarList.txt_encrypted"):

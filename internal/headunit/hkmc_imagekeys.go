@@ -1,10 +1,9 @@
-package vendor
+package headunit
 
 import (
 	"encoding/hex"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,18 +18,12 @@ var (
 	ImageKey = facts.Key[string]("image_key")
 )
 
-// KeyFilePatterns is where a package may keep them: its updater's etc/ in the system image, the
-// recovery's copy of them, the recovery ramdisk's, which one is in varies as the keys rotate.
-func (hkmc) KeyFilePatterns() []*regexp.Regexp {
-	return []*regexp.Regexp{regexp.MustCompile(`(^|/)(iv|image)\.dat$`)}
-}
-
 // imageDatRoots are where /etc sits under an enc_system.ext4 member: the decrypted
 // filesystem itself, or the system.ext4 it wraps.
 var imageDatRoots = []string{"/etc", "/system.ext4/etc"}
 
 // learnImageDat reads etc/iv.dat and etc/image.dat from the decrypted system image.
-func learnImageDat(pkg PackageAccess, bag *facts.Bag) {
+func learnImageDat(pkg Access, bag *facts.Bag) {
 	if !pkg.Decrypts() {
 		return
 	}

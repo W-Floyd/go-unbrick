@@ -35,6 +35,7 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/fdt"
 	"github.com/W-Floyd/go-unbrick/internal/filetype"
 	"github.com/W-Floyd/go-unbrick/internal/fill"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/imgfacts"
 	"github.com/W-Floyd/go-unbrick/internal/infile"
 	"github.com/W-Floyd/go-unbrick/internal/lenovo"
@@ -304,7 +305,7 @@ func printIdentityFacts(b *facts.Bag, indent string) {
 // boldIdentityLabel bolds a line's "Label:" prefix (cLabel — bold only, not
 // cHdr's bold+underline: a field label isn't a section header) so the eye
 // can scan down the left edge for field names; the value, and any indented
-// sub-line (addList's or loaderLines') beneath it, stay plain. A no-color
+// sub-line (headunit.AddList's or loaderLines') beneath it, stay plain. A no-color
 // terminal or NO_COLOR gets the line back unchanged (render is a no-op then).
 func boldIdentityLabel(line string) string {
 	if strings.HasPrefix(line, "  ") {
@@ -317,26 +318,6 @@ func boldIdentityLabel(line string) string {
 		return cLabel(line)
 	}
 	return line
-}
-
-// addList appends label as its own line when there is more than one item,
-// each item then indented on its own line below it; with 0 or 1 items it's
-// one line like every other field here, not a label with nothing or one
-// orphaned sub-item under it. Several of these facts pack multiple
-// semicolon-joined clauses (modem variants, boot-posture checks, TA
-// references) into one string meant for machine comparison (--why, --learn);
-// splitting only at render time keeps that value intact for those.
-func addList(out *[]string, label string, items []string) {
-	switch len(items) {
-	case 0:
-	case 1:
-		*out = append(*out, fmt.Sprintf("%s: %s", label, items[0]))
-	default:
-		*out = append(*out, label+":")
-		for _, it := range items {
-			*out = append(*out, "  "+it)
-		}
-	}
 }
 
 func identityFactLines(b *facts.Bag) []string {
@@ -429,88 +410,7 @@ func identityFactLines(b *facts.Bag) []string {
 	if v, ok := facts.Get(b, vendor.MBMVersion); ok {
 		comp = append(comp, "MBM "+v)
 	}
-	if v, ok := facts.Get(b, vendor.ModemVersion); ok {
-		comp = append(comp, "modem "+v)
-	}
-	if v, ok := facts.Get(b, vendor.GPSFirmware); ok {
-		comp = append(comp, "GPS "+v)
-	}
-	addList(&out, "Components", comp)
-	if v, ok := facts.Get(b, vendor.DeviceTree); ok {
-		add("Device tree: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.ModemDeviceTree); ok {
-		add("Modem device tree: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.ModemFirmware); ok {
-		addList(&out, "Modem firmware", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.ImageKey); ok {
-		add("Image key (etc/image.dat): %s", datStatus(v))
-	}
-	if v, ok := facts.Get(b, vendor.ImageIV); ok {
-		add("Image IV (etc/iv.dat): %s", datStatus(v))
-	}
-	if v, ok := facts.Get(b, vendor.SourceProduct); ok {
-		add("Source product: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.SourceDates); ok {
-		add("Source dates: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.LKSourceTarget); ok {
-		addList(&out, "LK source target", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.LKSourceBuild); ok {
-		addList(&out, "LK source build", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.LKSourceRecovery); ok {
-		addList(&out, "LK source recovery", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.UBootSourceConfig); ok {
-		addList(&out, "U-Boot source config", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.SourceUpdateVerify); ok {
-		add("Update verification (source): %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.SourceUpdateKey); ok {
-		add("Update verification key: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.SourceSecurity); ok {
-		addList(&out, "Source trust-chain changes", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.SourceStorage); ok {
-		addList(&out, "Source storage changes", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.SourceCVEs); ok {
-		add("Source CVE references: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.SourceTickets); ok {
-		add("Source tickets: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.SourceComponents); ok {
-		addList(&out, "Source components", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.SourceNotices); ok {
-		addList(&out, "Source notices", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.KernelVersion); ok {
-		add("Kernel: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.KernelArch); ok {
-		add("Kernel arch: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.KernelConfig); ok {
-		add("Kernel config: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.KernelCmdline); ok {
-		add("Kernel cmdline: %s", v)
-	}
-	if v, ok := facts.Get(b, vendor.BootPosture); ok {
-		addList(&out, "Boot posture", strings.Split(v, "; "))
-	}
-	if v, ok := facts.Get(b, vendor.TAReferences); ok {
-		addList(&out, "LK TA references", strings.Split(v, "; "))
-	}
+	out = append(out, headunit.Lines(b, comp, datStatus)...)
 	if lock, ok := facts.Get(b, vendor.SubsidyLock); ok {
 		add("Subsidy: %s", b.Show(vendor.SubsidyLock.Name(), lock))
 	}
@@ -1190,7 +1090,7 @@ func reconFDT(path string) error {
 	if err != nil {
 		return fmt.Errorf("device tree: %w", err)
 	}
-	if d := vendor.DescribeDeviceTree(data); d != "" {
+	if d := headunit.DescribeDeviceTree(data); d != "" {
 		fmt.Printf("  %s\n", d)
 	}
 	nodes := 0

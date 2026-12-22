@@ -8,6 +8,27 @@ import (
 	"testing"
 )
 
+func TestParseSplash(t *testing.T) {
+	b := make([]byte, 16+2*52)
+	copy(b, splashMagic)
+	binary.LittleEndian.PutUint32(b[8:], 2)
+	for i, name := range []string{"hyundai_1280x720", "kia_1920x720"} {
+		e := b[16+i*52:]
+		copy(e, name)
+		binary.LittleEndian.PutUint32(e[20:], uint32(2048+i*100))
+		binary.LittleEndian.PutUint32(e[24:], 100)
+		binary.LittleEndian.PutUint32(e[28:], 1280)
+		copy(e[40:], "JPEG")
+	}
+	imgs, err := ParseSplash(b)
+	if err != nil || len(imgs) != 2 || imgs[1].Name != "kia_1920x720" || imgs[1].Off != 2148 || imgs[0].Type != "JPEG" {
+		t.Fatalf("got %+v, %v", imgs, err)
+	}
+	if _, err := ParseSplash(b[:20]); err == nil {
+		t.Error("truncated table parsed")
+	}
+}
+
 func TestHKMCArtifact(t *testing.T) {
 	conb := make([]byte, 0x28)
 	copy(conb, "ConB")

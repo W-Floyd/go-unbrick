@@ -38,10 +38,8 @@ var (
 	// for one device in three namespaces, so pairing them would be a false
 	// conflict, not a corroboration.
 	MarketingName = facts.Key[string]("marketing_name")
-	// ModemVersion and MBMVersion are the shipped component versions the info.txt
-	// sheet records — the baseband and the bootloader (MBM) builds.
-	ModemVersion = facts.Key[string]("modem_version")
-	MBMVersion   = facts.Key[string]("mbm_version")
+	// MBMVersion is the shipped bootloader (MBM) build the info.txt sheet records.
+	MBMVersion = facts.Key[string]("mbm_version")
 	// SubsidyLockName is the config a package says it provisions; SubsidyLock is
 	// what that config turned out to contain. A package can state the first
 	// without shipping the second.
@@ -320,7 +318,7 @@ func motoDeriveRules() []facts.Provider {
 				bi := ParseBuildInfo(data)
 				return bi.MarketingName, bi != nil && bi.MarketingName != ""
 			}),
-		parse(ModemVersion, SourceBuildInfo, facts.Attested, "info.txt Modem Version",
+		parse(facts.ModemVersion, SourceBuildInfo, facts.Attested, "info.txt Modem Version",
 			func(b *facts.Bag, data []byte) (string, bool) {
 				bi := ParseBuildInfo(data)
 				return bi.Modem, bi != nil && bi.Modem != ""

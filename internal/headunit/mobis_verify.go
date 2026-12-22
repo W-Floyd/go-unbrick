@@ -1,4 +1,4 @@
-package vendor
+package headunit
 
 import (
 	"crypto/rsa"
@@ -122,7 +122,7 @@ func (v UpdateVerify) Describe() string {
 }
 
 // learnUpdateVerify reads each verification driver a source release ships.
-func learnUpdateVerify(pkg PackageAccess, bag *facts.Bag) {
+func learnUpdateVerify(pkg Access, bag *facts.Bag) {
 	var drivers []string
 	for n := range pkg.Names {
 		if strings.HasSuffix(n, "/drivers/mobis/verify_update_image.c") {

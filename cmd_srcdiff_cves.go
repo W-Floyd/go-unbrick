@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/osv"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
-	"github.com/W-Floyd/go-unbrick/internal/vendor"
 )
 
 // srcdiffCVEs is set by --cves: after each comparison, list the vulnerabilities OSV
@@ -32,7 +32,7 @@ func citedCVEs(input string) map[string]bool {
 	}
 	defer closer.Close()
 	for _, e := range entries {
-		if !vendor.IsNoticeName(e.Name) {
+		if !headunit.IsNoticeName(e.Name) {
 			continue
 		}
 		rc, err := e.Open()
@@ -41,7 +41,7 @@ func citedCVEs(input string) map[string]bool {
 		}
 		data, _ := io.ReadAll(rc)
 		rc.Close()
-		for _, id := range vendor.CitedCVEs(data) {
+		for _, id := range headunit.CitedCVEs(data) {
 			cited[id] = true
 		}
 	}

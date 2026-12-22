@@ -193,7 +193,7 @@ func TestFactsFromBuildInfoSheet(t *testing.T) {
 	if v, ok := facts.Get(b, facts.ABEnabled); !ok || v {
 		t.Errorf("ab_enabled = %v %v, want false", v, ok)
 	}
-	if v, _ := facts.Get(b, ModemVersion); v != "HA12_26.35.01.61R" {
+	if v, _ := facts.Get(b, facts.ModemVersion); v != "HA12_26.35.01.61R" {
 		t.Errorf("modem_version = %q", v)
 	}
 }

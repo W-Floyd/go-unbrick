@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/infile"
 	"github.com/W-Floyd/go-unbrick/internal/npkg"
 )
@@ -50,7 +51,7 @@ func hkmcArtifact(name string, data []byte) (ArtifactInfo, bool) {
 		return info, true
 	case bytes.HasPrefix(data, []byte("SWVERSION")):
 		info := ArtifactInfo{Label: "update.info manifest"}
-		if v := ParseUpdateInfo(data); v != "" {
+		if v := headunit.ParseUpdateInfo(data); v != "" {
 			info.Detail = v
 		}
 		return info, true

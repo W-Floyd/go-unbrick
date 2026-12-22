@@ -22,12 +22,12 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/carve"
 	"github.com/W-Floyd/go-unbrick/internal/catalog"
 	"github.com/W-Floyd/go-unbrick/internal/gitsrc"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/infile"
 	core "github.com/W-Floyd/go-unbrick/internal/srcdiff"
 	"github.com/W-Floyd/go-unbrick/internal/srcfile"
 	"github.com/W-Floyd/go-unbrick/internal/srcident"
 	"github.com/W-Floyd/go-unbrick/internal/upstreamsrc"
-	"github.com/W-Floyd/go-unbrick/internal/vendor"
 	"github.com/W-Floyd/go-unbrick/pkg/analysis"
 )
 
@@ -338,7 +338,7 @@ func declaredPaths(input, root string) (paths, imports []string) {
 	}
 	defer closer.Close()
 	for _, e := range entries {
-		if !vendor.IsNoticeName(e.Name) {
+		if !headunit.IsNoticeName(e.Name) {
 			continue
 		}
 		n := norm(strings.TrimSuffix(e.Name, ".txt"))
@@ -351,7 +351,7 @@ func declaredPaths(input, root string) (paths, imports []string) {
 		}
 		data, _ := io.ReadAll(rc)
 		rc.Close()
-		notice := vendor.ParseNotice(data)
+		notice := headunit.ParseNotice(data)
 		paths = append(paths, notice.Paths...)
 		if notice.Import {
 			imports = append(imports, strings.TrimSuffix(e.Name, ".txt"))

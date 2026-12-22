@@ -1,4 +1,4 @@
-package vendor
+package headunit
 
 import (
 	"sort"
@@ -58,10 +58,10 @@ func hasMember(names map[string]bool, root, suffix string) bool {
 	return false
 }
 
-// LearnPackage implements PackageLearner: an LK source tree's build and recovery
-// facts. A project makefile without a TARGET is not a bootloader's; a package with
-// no LK tree adds nothing.
-func (tcc) LearnPackage(pkg PackageAccess, bag *facts.Bag) {
+// LearnTelechips reads an LK source tree's build and recovery facts. A project
+// makefile without a TARGET is not a bootloader's; a package with no LK tree adds
+// nothing.
+func LearnTelechips(pkg Access, bag *facts.Bag) {
 	roots := lkRoots(pkg.Names)
 	keys := make([]string, 0, len(roots))
 	for r := range roots {

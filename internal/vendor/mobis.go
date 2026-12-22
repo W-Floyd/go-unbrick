@@ -3,6 +3,7 @@ package vendor
 import (
 	"github.com/W-Floyd/go-unbrick/internal/blankflash"
 	"github.com/W-Floyd/go-unbrick/internal/facts"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 )
 
 // mobis: Hyundai Mobis, who builds head units for Hyundai and Kia (the hkmc
@@ -27,9 +28,5 @@ func (mobis) Assemble(*blankflash.Donor, *blankflash.Target, AssembleOptions) (*
 	return nil, ErrUnsupported
 }
 
-// LearnPackage implements PackageLearner: a source release's components,
-// product, dates and what its notices say Mobis changed.
-func (mobis) LearnPackage(pkg PackageAccess, bag *facts.Bag) {
-	learnSourceRelease(pkg, bag)
-	learnUpdateVerify(pkg, bag)
-}
+// LearnPackage implements PackageLearner.
+func (mobis) LearnPackage(pkg PackageAccess, bag *facts.Bag) { headunit.LearnMobis(pkg, bag) }
