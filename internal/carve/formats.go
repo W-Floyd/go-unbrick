@@ -52,7 +52,8 @@ import (
 // (ceiling group count, 32-byte descriptors) and hash-tree directories, so
 // images stored opaque before now open and must be re-read.
 // 4: ext4 files with a 32768-block extent read their data, not zeros.
-const FormatsVersion = 4
+// 5: ext4 images with inline_data or meta_bg, refused before, now open.
+const FormatsVersion = 5
 
 func init() {
 	Register(

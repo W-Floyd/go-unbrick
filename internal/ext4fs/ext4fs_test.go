@@ -19,6 +19,18 @@ func open(t *testing.T) *FS { return openWith(t, 0) }
 // openWith is open with the incompatible-feature bits in clear unset.
 func openWith(t *testing.T, clear uint32) *FS {
 	t.Helper()
+	img := smallImage(t)
+	features := img[1024+0x60:]
+	binary.LittleEndian.PutUint32(features, binary.LittleEndian.Uint32(features)&^clear)
+	fsys, err := Open(bytes.NewReader(img), int64(len(img)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fsys
+}
+
+func smallImage(t *testing.T) []byte {
+	t.Helper()
 	f, err := os.Open("testdata/small.ext4.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -32,13 +44,20 @@ func openWith(t *testing.T, clear uint32) *FS {
 	if err != nil {
 		t.Fatal(err)
 	}
-	features := img[1024+0x60:]
-	binary.LittleEndian.PutUint32(features, binary.LittleEndian.Uint32(features)&^clear)
-	fsys, err := Open(bytes.NewReader(img), int64(len(img)))
-	if err != nil {
-		t.Fatal(err)
+	return img
+}
+
+// A corrupt block count is an error. It used to size an allocation, and running
+// out of memory kills the process.
+func TestCorruptBlockCount(t *testing.T) {
+	img := smallImage(t)
+	le := binary.LittleEndian
+	sb := img[1024:]
+	le.PutUint32(sb[0x60:], le.Uint32(sb[0x60:])|0x80) // 64bit
+	le.PutUint32(sb[0x150:], 1<<22)                    // s_blocks_count_hi: 2^44 groups
+	if _, err := Open(bytes.NewReader(img), int64(len(img))); err == nil {
+		t.Error("opened")
 	}
-	return fsys
 }
 
 func TestFS(t *testing.T) { testFS(t, open(t)) }
