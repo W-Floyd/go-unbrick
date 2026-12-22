@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,8 +94,7 @@ func writeTar(t *testing.T, name string, gz bool, files map[string][]byte) strin
 }
 
 func TestTarAndTGZ(t *testing.T) {
-	// Incompressible and past 8 MiB: several rapidgzip chunks, and past the
-	// pure-Go reader's in-memory cap, so it is re-streamed there.
+	// Incompressible and past 8 MiB: several decoder chunks and index points.
 	big := make([]byte, 9<<20)
 	rand.New(rand.NewSource(1)).Read(big)
 	files := map[string][]byte{
@@ -105,8 +105,15 @@ func TestTarAndTGZ(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		gz   bool
-	}{{"rom.tar", false}, {"rom.tgz", true}} {
+		tail string // bytes after the archive
+	}{{"rom.tar", false, ""}, {"rom.tgz", true, ""}, {"padded.tgz", true, strings.Repeat("\x00", 4096)}, {"signed.tgz", true, "trailing signature"}} {
 		p := writeTar(t, tc.name, tc.gz, files)
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString(tc.tail)
+		f.Close()
 		if !IsArchive(p) || IsZip(p) {
 			t.Fatalf("%s: IsArchive=%v IsZip=%v", tc.name, IsArchive(p), IsZip(p))
 		}

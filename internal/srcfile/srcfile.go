@@ -343,8 +343,8 @@ type Entry struct {
 	Size uint64
 	Open func() (io.ReadCloser, error)
 	// At reads the member at random without decoding what precedes it: a tar
-	// member, a stored zip member, a .tgz member under rapidgzip. Nil when the
-	// member can only be streamed.
+	// member, a stored zip member, a local .tgz member. Nil when the member
+	// can only be streamed.
 	At io.ReaderAt
 	// Deflate is set for a deflated zip member.
 	Deflate *Deflated

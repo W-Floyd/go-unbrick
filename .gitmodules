@@ -1,3 +1,0 @@
-[submodule "third_party/librapidarchive"]
-	path = third_party/librapidarchive
-	url = https://github.com/mxmlnkn/librapidarchive
