@@ -51,7 +51,8 @@ import (
 // 3: ext4 now reads indirect-mapped (non-extent) inodes, multi-group images
 // (ceiling group count, 32-byte descriptors) and hash-tree directories, so
 // images stored opaque before now open and must be re-read.
-const FormatsVersion = 3
+// 4: ext4 files with a 32768-block extent read their data, not zeros.
+const FormatsVersion = 4
 
 func init() {
 	Register(
@@ -722,7 +723,22 @@ func ext4FS(n *Node) (fs.FS, error) {
 // in place.
 const maxFirmwareImage = 256 << 20
 
+// ext4Reader is part of the identity of every file read out of an ext4 image,
+// which cached hashes are kept under: raise it when the reader returns
+// different bytes for the same image.
+const ext4Reader = "ext4-2"
+
 func expandExt4(n *Node) ([]*Node, error) {
+	kids, err := ext4Files(n)
+	if n.id != "" {
+		for _, k := range kids {
+			k.id = n.id + "\x00" + ext4Reader + "\x00" + k.Name
+		}
+	}
+	return kids, err
+}
+
+func ext4Files(n *Node) ([]*Node, error) {
 	if n.Size <= maxFirmwareImage {
 		return expandFirmwareFS(n)
 	}

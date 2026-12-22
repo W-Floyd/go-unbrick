@@ -117,8 +117,10 @@ func (d Domain) Version() string {
 var (
 	// Recon is a file's full text report (recon <file>): every recognizer in the
 	// chain cmd_recon.go's runFileRecon tries, since it is tried on every file
-	// regardless of what that file turns out to be.
+	// regardless of what that file turns out to be, and the containers it reads
+	// members out of.
 	Recon = Domain{"recon", []string{
+		"carve-containers",
 		"filetype", "motorola-artifact", "hkmc-artifact", "telechips-artifact",
 		"fsg-artifact", "qcom-artifact", "mediatek-artifact", "samsung-pit",
 		"androidkeys", "pemfile", "unixauth",

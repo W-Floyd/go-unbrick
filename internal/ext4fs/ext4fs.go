@@ -4,7 +4,6 @@
 package ext4fs
 
 import (
-	"encoding/binary"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,11 +14,6 @@ import (
 	"time"
 
 	ext4 "github.com/W-Floyd/go-ext4"
-)
-
-const (
-	incompatOff = 1024 + 0x60
-	flexBG      = 0x200
 )
 
 // FS is an ext4 image. Safe for concurrent use: each operation reads through
@@ -39,7 +33,7 @@ type FS struct {
 
 // Open reads the superblock and group descriptors of the image at ra.
 func Open(ra io.ReaderAt, size int64) (*FS, error) {
-	f := &FS{ra: flexOverlay{ra}, size: size}
+	f := &FS{ra: ra, size: size}
 	r := f.reader()
 	if _, err := r.Seek(ext4.Superblock0Offset, io.SeekStart); err != nil {
 		return nil, err
@@ -52,20 +46,6 @@ func Open(ra io.ReaderAt, size int64) (*FS, error) {
 		return nil, err
 	}
 	return f, nil
-}
-
-// flexOverlay reports the flex_bg feature set, which go-ext4 insists on but
-// never depends on: it locates each group's inode table from that group's
-// descriptor either way. Small images (Motorola's dspso) are built without it.
-type flexOverlay struct{ io.ReaderAt }
-
-func (o flexOverlay) ReadAt(p []byte, off int64) (int, error) {
-	n, err := o.ReaderAt.ReadAt(p, off)
-	if lo, hi := int64(incompatOff), int64(incompatOff+4); off <= lo && off+int64(n) >= hi {
-		i := lo - off
-		binary.LittleEndian.PutUint32(p[i:], binary.LittleEndian.Uint32(p[i:])|flexBG)
-	}
-	return n, err
 }
 
 func (f *FS) reader() *io.SectionReader { return io.NewSectionReader(f.ra, 0, f.size) }

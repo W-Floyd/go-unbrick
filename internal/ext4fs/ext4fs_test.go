@@ -14,7 +14,10 @@ import (
 
 // small.ext4 is mke2fs -b 1024 -g 1024 -N 64 -O ^64bit -d of: build.prop,
 // etc/sub/x.txt, lib/big.bin (seq 1 12000, several blocks) and many/f1..f40.txt.
-func open(t *testing.T) *FS {
+func open(t *testing.T) *FS { return openWith(t, 0) }
+
+// openWith is open with the incompatible-feature bits in clear unset.
+func openWith(t *testing.T, clear uint32) *FS {
 	t.Helper()
 	f, err := os.Open("testdata/small.ext4.gz")
 	if err != nil {
@@ -29,6 +32,8 @@ func open(t *testing.T) *FS {
 	if err != nil {
 		t.Fatal(err)
 	}
+	features := img[1024+0x60:]
+	binary.LittleEndian.PutUint32(features, binary.LittleEndian.Uint32(features)&^clear)
 	fsys, err := Open(bytes.NewReader(img), int64(len(img)))
 	if err != nil {
 		t.Fatal(err)
@@ -36,26 +41,12 @@ func open(t *testing.T) *FS {
 	return fsys
 }
 
-// go-ext4 refuses an image without flex_bg though it never depends on it
-// (Motorola's dspso is built without); the overlay reports it set, leaving
-// the image itself untouched.
-func TestFlexOverlay(t *testing.T) {
-	img := make([]byte, 2048)
-	binary.LittleEndian.PutUint32(img[incompatOff:], 0x42) // extents|filetype
-	sb := make([]byte, 1024)
-	if _, err := (flexOverlay{bytes.NewReader(img)}).ReadAt(sb, 1024); err != nil {
-		t.Fatal(err)
-	}
-	if binary.LittleEndian.Uint32(sb[0x60:])&flexBG == 0 {
-		t.Error("flex_bg not reported")
-	}
-	if binary.LittleEndian.Uint32(img[incompatOff:])&flexBG != 0 {
-		t.Error("the image was modified")
-	}
-}
+func TestFS(t *testing.T) { testFS(t, open(t)) }
 
-func TestFS(t *testing.T) {
-	fsys := open(t)
+// Small images (Motorola's dspso) are built without flex_bg.
+func TestFSWithoutFlexBG(t *testing.T) { testFS(t, openWith(t, 0x200)) }
+
+func testFS(t *testing.T, fsys *FS) {
 	if err := fstest.TestFS(fsys, "build.prop", "etc/sub/x.txt", "lib/big.bin"); err != nil {
 		t.Fatal(err)
 	}
