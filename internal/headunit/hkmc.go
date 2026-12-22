@@ -120,7 +120,7 @@ func LearnHKMC(pkg Access, bag *facts.Bag) {
 			}
 			if kids := pkg.List(sysRoot); kids != nil {
 				sawLib64Check = true
-				hasLib64 = slices.Contains(kids, "lib64")
+				hasLib64 = slices.ContainsFunc(kids, func(k string) bool { return k == "lib64" || strings.HasPrefix(k, "lib64/") })
 			}
 		}
 		facts.Set(bag, KernelArch, SummarizeArch(v, abi, sawLib64Check, hasLib64), prov)

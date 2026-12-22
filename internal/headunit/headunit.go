@@ -7,6 +7,10 @@ package headunit
 
 import "github.com/W-Floyd/go-unbrick/internal/facts"
 
+// Version is raised when a reader reports something else for the same package: cached
+// recon reports are kept under it.
+const Version = 1
+
 // Access is what may be read of a package without knowing how it is opened: its
 // member names, a member's bytes (nil if absent), and whether encrypted members can
 // be read through (a key is loaded). Read may load keys as a side effect, so

@@ -9,6 +9,7 @@ import (
 	"github.com/W-Floyd/go-unbrick/internal/dtbo"
 	"github.com/W-Floyd/go-unbrick/internal/fdt"
 	"github.com/W-Floyd/go-unbrick/internal/filetype"
+	"github.com/W-Floyd/go-unbrick/internal/headunit"
 	"github.com/W-Floyd/go-unbrick/internal/qcdt"
 	"github.com/W-Floyd/go-unbrick/internal/secboot"
 	"github.com/W-Floyd/go-unbrick/internal/telechips"
@@ -34,6 +35,7 @@ func init() {
 	cache.VersionFuncs["lkrom"] = func() int { return telechips.LKROMVersion }
 	cache.VersionFuncs["carve-containers"] = func() int { return carve.FormatsVersion }
 	cache.VersionFuncs["dex"] = func() int { return dex.Version }
+	cache.VersionFuncs["headunit"] = func() int { return headunit.Version }
 	cache.VersionFuncs["alpine"] = func() int { return vendor.AlpineVersion }
 	cache.VersionFuncs["neusoft"] = func() int { return vendor.NeusoftVersion }
 }
