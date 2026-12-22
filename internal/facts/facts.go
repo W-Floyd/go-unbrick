@@ -55,6 +55,7 @@ type Fact[T any] struct {
 	name   string
 	equal  func(a, b T) bool
 	format func(T) string
+	secret bool
 }
 
 // Opt tunes a key.
@@ -71,6 +72,10 @@ func Eq[T any](f func(a, b T) bool) Opt[T] {
 func Fmt[T any](f func(T) string) Opt[T] {
 	return func(k *Fact[T]) { k.format = f }
 }
+
+// Secret is an Opt: the values are keys or the like, for a caller to see only if it
+// asks (IsSecret).
+func Secret[T any](k *Fact[T]) { k.secret = true }
 
 // Key declares a fact key and binds the name to its type. The core declares the
 // common set (keys.go); a vendor adds its own keys the same way, which is how
@@ -92,13 +97,24 @@ func Key[T any](name string, opts ...Opt[T]) Fact[T] {
 		panic(fmt.Sprintf("facts: key %q already declared as %s, redeclared as %s", name, prev, t))
 	}
 	registry[name] = t
+	if k.secret {
+		secrets[name] = true
+	}
 	return k
 }
 
 var (
 	registryMu sync.Mutex
 	registry   = map[string]reflect.Type{}
+	secrets    = map[string]bool{}
 )
+
+// IsSecret reports whether name is of a key declared Secret.
+func IsSecret(name string) bool {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	return secrets[name]
+}
 
 // Declared lists every fact name a key exists for — the core's and whatever the
 // linked vendors added — sorted.

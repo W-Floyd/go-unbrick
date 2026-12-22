@@ -49,10 +49,22 @@ type Member struct {
 
 // Fact is one thing learned.
 type Fact struct {
-	Name   string `json:"name"` // e.g. "software_version"
-	Value  string `json:"value"`
-	Source string `json:"source"` // the file or files it was read from
+	Name   string `json:"name"`             // e.g. "software_version"
+	Value  string `json:"value"`            // Found if Secret, without WithSecrets
+	Source string `json:"source"`           // the file or files it was read from
+	Secret bool   `json:"secret,omitempty"` // a key or IV
 }
+
+// Found is a secret fact's value in a report without secrets.
+const Found = "found"
+
+// Option changes what Learn does.
+type Option func(*options)
+
+type options struct{ secrets bool }
+
+// WithSecrets has the report give the keys and IVs a package holds, in Facts and Lines.
+func WithSecrets() Option { return func(o *options) { o.secrets = true } }
 
 // Report is what a package says about itself.
 type Report struct {
@@ -66,11 +78,16 @@ type Report struct {
 // largest needed, at tens of MiB.
 const maxRead = 512 << 20
 
-// Learn reads pkg's facts. A package of no vendor it knows has none.
+// Learn reads pkg's facts. A package of no vendor it knows has none. A key or IV is
+// only said to be there, unless WithSecrets is given.
 //
 // An error other than ctx's comes with a report: files that are there could not be
 // read, and facts that need them are missing.
-func Learn(ctx context.Context, pkg Package) (*Report, error) {
+func Learn(ctx context.Context, pkg Package, opts ...Option) (*Report, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	r := &reader{ctx: ctx, pkg: pkg, configs: map[string][]byte{}}
 	names := map[string]bool{}
 	if err := r.walk("", names); err != nil {
@@ -86,19 +103,29 @@ func Learn(ctx context.Context, pkg Package) (*Report, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return report(bag), errors.Join(r.errs...)
+	return report(bag, o.secrets), errors.Join(r.errs...)
 }
 
-func report(bag *ifacts.Bag) *Report {
+func report(bag *ifacts.Bag, secrets bool) *Report {
 	rep := &Report{}
+	show := func(v string) string {
+		if secrets {
+			return v
+		}
+		return Found
+	}
 	for _, name := range bag.Names() {
 		v, _ := bag.Best(name)
-		rep.Facts = append(rep.Facts, Fact{Name: name, Value: bag.Show(name, v.Data), Source: v.Source})
+		f := Fact{Name: name, Value: bag.Show(name, v.Data), Source: v.Source, Secret: ifacts.IsSecret(name)}
+		if f.Secret {
+			f.Value = show(f.Value)
+		}
+		rep.Facts = append(rep.Facts, f)
 	}
 	if v, ok := ifacts.Get(bag, ifacts.SoftwareVersion); ok {
 		rep.Lines = append(rep.Lines, "Build:  "+v)
 	}
-	rep.Lines = append(rep.Lines, headunit.Lines(bag, nil, nil)...)
+	rep.Lines = append(rep.Lines, headunit.Lines(bag, nil, show)...)
 	return rep
 }
 

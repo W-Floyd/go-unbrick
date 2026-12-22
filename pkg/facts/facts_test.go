@@ -3,9 +3,13 @@ package facts
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
@@ -101,13 +105,53 @@ func TestLearn(t *testing.T) {
 		}
 	}
 	rep, _ := Learn(context.Background(), hkmc())
-	if want := (Fact{"software_version", "TEST.USA.1000.V001.002", "update.info"}); !slices.Contains(rep.Facts, want) {
+	if want := (Fact{"software_version", "TEST.USA.1000.V001.002", "update.info", false}); !slices.Contains(rep.Facts, want) {
 		t.Errorf("no %+v in %+v", want, rep.Facts)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if rep, err := Learn(ctx, hkmc()); rep != nil || !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v, %v", rep, err)
+	}
+}
+
+// A package's keys are in a report only if asked for.
+func TestLearnSecrets(t *testing.T) {
+	const key, iv = "00112233445566778899aabbccddeeff", "ffeeddccbbaa99887766554433221100"
+	raw, _ := hex.DecodeString(iv)
+	const etc = "enc_system/enc_system.ext4/system.ext4/etc/"
+	for _, c := range []struct {
+		name  string
+		files tree // over hkmc's
+		err   error
+	}{
+		{"text and raw", tree{etc + "image.dat": []byte(key + "\n"), etc + "iv.dat": raw}, nil},
+		{"with an error", tree{etc + "image.dat": []byte(key), etc + "iv.dat": raw, "gps/ublox/ublox.txt": nil}, errBroken},
+	} {
+		pkg := hkmc()
+		pkg["enc_system/enc_system.ext4"] = []byte("ciphertext")
+		maps.Copy(pkg, c.files)
+		for _, opts := range [][]Option{nil, {WithSecrets()}} {
+			rep, err := Learn(context.Background(), pkg, opts...)
+			if !errors.Is(err, c.err) {
+				t.Errorf("%s: err %v, want %v", c.name, err, c.err)
+			}
+			b, _ := json.Marshal(rep)
+			all := fmt.Sprintf("%s %+v %v", b, rep, err)
+			for _, secret := range []string{key, iv, string(raw)} {
+				if want := opts != nil && secret != string(raw); strings.Contains(all, secret) != want {
+					t.Errorf("%s, %d options: %q in the report: %v, want %v\n%s", c.name, len(opts), secret, !want, want, all)
+				}
+			}
+			for name, label := range map[string]string{"image_key": "Image key (etc/image.dat)", "image_iv": "Image IV (etc/iv.dat)"} {
+				i := slices.IndexFunc(rep.Facts, func(f Fact) bool { return f.Name == name })
+				if i < 0 || !rep.Facts[i].Secret || (rep.Facts[i].Value == Found) != (opts == nil) {
+					t.Errorf("%s, %d options: %s: %+v", c.name, len(opts), name, rep.Facts)
+				} else if l := label + ": " + rep.Facts[i].Value; !slices.Contains(rep.Lines, l) {
+					t.Errorf("%s, %d options: no line %q in %q", c.name, len(opts), l, rep.Lines)
+				}
+			}
+		}
 	}
 }
 

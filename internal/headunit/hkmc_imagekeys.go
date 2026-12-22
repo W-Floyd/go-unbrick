@@ -14,8 +14,8 @@ import (
 // image: the secrets an on-device updater would use for the next package's enc_ members,
 // recorded so a package that opens can seed a secrets directory for later ones.
 var (
-	ImageIV  = facts.Key[string]("image_iv")
-	ImageKey = facts.Key[string]("image_key")
+	ImageIV  = facts.Key("image_iv", facts.Secret[string])
+	ImageKey = facts.Key("image_key", facts.Secret[string])
 )
 
 // imageDatRoots are where /etc sits under an enc_system.ext4 member: the decrypted

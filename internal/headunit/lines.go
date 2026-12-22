@@ -68,7 +68,7 @@ var lines = []struct {
 }
 
 // Lines renders the head-unit facts b holds. comps are components of the caller's
-// own to list first; secret, if not nil, renders a key or IV (say, whether it is
+// own to list first; secret, if not nil, renders a secret fact (say, whether it is
 // known already).
 func Lines(b *facts.Bag, comps []string, secret func(string) string) []string {
 	var out []string
@@ -83,7 +83,7 @@ func Lines(b *facts.Bag, comps []string, secret func(string) string) []string {
 		if !ok {
 			continue
 		}
-		if secret != nil && (l.key.Name() == ImageKey.Name() || l.key.Name() == ImageIV.Name()) {
+		if secret != nil && facts.IsSecret(l.key.Name()) {
 			v = secret(v)
 		}
 		if l.list {
