@@ -8,7 +8,8 @@ package headunit
 import "github.com/W-Floyd/go-unbrick/internal/facts"
 
 // Version is raised when a reader reports something else for the same package: cached
-// recon reports are kept under it.
+// recon reports are kept under it. Labels are not: a change to ParseUpdateInfo, which
+// labels update.info, must also raise vendor.HKMCRecognizer's (hkmc-artifact).
 const Version = 1
 
 // Access is what may be read of a package without knowing how it is opened: its

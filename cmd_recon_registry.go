@@ -24,11 +24,10 @@ func init() {
 }
 
 // cachedTypeLabel wraps typeLabel through pkg/analysis/cache's Label domain
-// (the same recognizer chain as Recon -- see cache.Label's doc). ls, tree,
-// browse and extract all reach format recognition through the one
-// analysis.TypeLabel hook (see cmd_diff.go's init, pkg/analysis/browse.go,
-// run.go, engine_similar.go), so caching it here benefits all four at once
-// without touching any of them individually.
+// (see cache.Label's doc). ls, tree, browse and extract all reach format
+// recognition through the one analysis.TypeLabel hook (see cmd_diff.go's init,
+// pkg/analysis/browse.go, run.go, engine_similar.go), so caching it here
+// benefits all four at once without touching any of them individually.
 //
 // Keyed by name and a hash of head, typeLabel's only two inputs -- not by the
 // node's full content identity, which this hook isn't even given access to.

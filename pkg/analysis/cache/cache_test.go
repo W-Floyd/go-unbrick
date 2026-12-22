@@ -18,18 +18,29 @@ func withVersions(t *testing.T, vs map[string]int, fn func()) {
 }
 
 func TestDomainVersionChangesOnlyWithItsMembers(t *testing.T) {
-	withVersions(t, map[string]int{"a": 1, "b": 1, "c": 1}, func() {
-		d := Domain{"d", []string{"a", "b"}}
-		v1 := d.Version()
-		Versions["c"] = 2 // not a member of d
-		if d.Version() != v1 {
-			t.Error("a non-member's version changing should not change d's")
-		}
-		Versions["a"] = 2 // a member
-		if d.Version() == v1 {
-			t.Error("a member's version changing should change d's")
-		}
-	})
+	d := Domain{"d", []string{"a", "b"}}
+	for _, c := range []struct {
+		domain  Domain
+		raised  string
+		changes bool
+	}{
+		{d, "a", true},
+		{d, "c", false},
+		{Recon, "headunit", true},
+		{Label, "headunit", false},
+		{Recon, "facts", true},
+		{Label, "facts", false},
+		{Recon, "hkmc-artifact", true},
+		{Label, "hkmc-artifact", true},
+	} {
+		withVersions(t, map[string]int{}, func() {
+			before := c.domain.Version()
+			Versions[c.raised]++
+			if changed := c.domain.Version() != before; changed != c.changes {
+				t.Errorf("raising %s changes %s's version: %v, want %v", c.raised, c.domain.Name, changed, c.changes)
+			}
+		})
+	}
 }
 
 func TestDomainVersionIsOrderIndependent(t *testing.T) {

@@ -118,15 +118,8 @@ var (
 	// Recon is a file's full text report (recon <file>): every recognizer in the
 	// chain cmd_recon.go's runFileRecon tries, since it is tried on every file
 	// regardless of what that file turns out to be, and the containers it reads
-	// members out of.
-	Recon = Domain{"recon", []string{
-		"carve-containers",
-		"filetype", "motorola-artifact", "hkmc-artifact", "telechips-artifact",
-		"fsg-artifact", "qcom-artifact", "mediatek-artifact", "samsung-pit",
-		"androidkeys", "pemfile", "unixauth",
-		"npkg", "lkrom", "dtbo", "fdt", "ubi", "ubifs", "qcdt", "bootimg",
-		"blankflash", "bootelf", "secboot", "facts", "headunit", "alpine", "neusoft",
-	}}
+	// members out of; and what is learned from a package as a whole.
+	Recon = Domain{"recon", append([]string{"facts", "headunit"}, Label.Members...)}
 	// Listing is a container's children (ls/tree/browse/extract): the
 	// neutral and vendor container Expanders that decide what a container
 	// holds and how its members are named.
@@ -136,9 +129,17 @@ var (
 		"fsg-artifact", "qcom-artifact", "mediatek-artifact", "samsung-pit",
 	}}
 	// Label is the short one-line type name a listing or recon shows for a file
-	// (typeLabel): the same recognizer chain as Recon, since it is the same
-	// dispatch, just asked for one line instead of the full report.
-	Label = Recon
+	// (typeLabel). It is decided from the file's name and first bytes, so Recon's
+	// "facts" and "headunit", which read a package's other files, are not in it:
+	// go-nudl-browser re-reads every package it has when a member here changes.
+	Label = Domain{"label", []string{
+		"carve-containers",
+		"filetype", "motorola-artifact", "hkmc-artifact", "telechips-artifact",
+		"fsg-artifact", "qcom-artifact", "mediatek-artifact", "samsung-pit",
+		"androidkeys", "pemfile", "unixauth",
+		"npkg", "lkrom", "dtbo", "fdt", "ubi", "ubifs", "qcdt", "bootimg",
+		"blankflash", "bootelf", "secboot", "alpine", "neusoft",
+	}}
 )
 
 // Store is a text-only, append-only cache file: one JSON-lines record per
