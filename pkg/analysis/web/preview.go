@@ -19,8 +19,32 @@ import (
 // What both pages show of one file on its own: the browse page for any entry, the
 // diff page for a file present on one side only. Same preview, same raw route.
 
-// previewResp is what to show for an entry.
-type previewResp struct {
+// PreviewFile is the preview the browse page shows of a file that is size bytes of at. raw
+// leaves text it could reformat as it is. Of opts it uses PreviewCap, ImageCap and Redact.
+func PreviewFile(name string, size int64, at io.ReaderAt, raw bool, opts BrowseOptions) Preview {
+	opts = opts.withDefaults()
+	e, err := analysis.FileEntry(name, size, at)
+	if err != nil {
+		return Preview{Entry: analysis.BrowseEntry{Name: name, Size: size}, Kind: "binary", Err: opts.redact(err.Error())}
+	}
+	return buildPreview(e, raw, opts.PreviewCap, opts.ImageCap, opts.redact)
+}
+
+// ServeFile answers r as the browse page's api/raw does, with a file that is size bytes of
+// at: an image or PDF inline, or with download=1 any file. Of opts it uses ImageCap,
+// AllowDownload, OnRead and Redact.
+func ServeFile(w http.ResponseWriter, r *http.Request, name string, size int64, at io.ReaderAt, opts BrowseOptions) {
+	opts = opts.withDefaults()
+	e, err := analysis.FileEntry(name, size, at)
+	if err != nil {
+		opts.fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	serveRaw(w, r, e, opts.ImageCap, opts.AllowDownload, opts.OnRead, opts.fail)
+}
+
+// Preview is what to show for an entry.
+type Preview struct {
 	Entry     analysis.BrowseEntry     `json:"entry"`
 	Kind      string                   `json:"kind"` // text, image, pdf, binary, dir
 	Text      string                   `json:"text,omitempty"`
@@ -32,10 +56,11 @@ type previewResp struct {
 	Entropy   *analysis.EntropyProfile `json:"entropy,omitempty"`  // for a binary: how random its start looks
 	ByteHist  []int                    `json:"byteHist,omitempty"` // ... and its byte-value histogram
 	Err       string                   `json:"err,omitempty"`
-	Recon     *reconResp               `json:"recon,omitempty"`
+	Recon     *ReconState              `json:"recon,omitempty"`
 }
 
-type reconResp struct {
+// ReconState is how far an entry's report (BrowseOptions.Recon) has got.
+type ReconState struct {
 	State string `json:"state"` // running, done, failed
 	Text  string `json:"text,omitempty"`
 	Err   string `json:"err,omitempty"`
@@ -53,8 +78,8 @@ func isPDF(e analysis.BrowseEntry, head []byte, inlineCap int64) bool {
 // buildPreview reads and classifies an entry for display: its text, highlighted
 // (reformatted too, if it can be and raw is not asked for), an image or PDF to fetch
 // from the raw route, or what it is.
-func buildPreview(e analysis.BrowseEntry, raw bool, previewCap, inlineCap int64, redact func(string) string) previewResp {
-	resp := previewResp{Entry: e, Kind: "binary"}
+func buildPreview(e analysis.BrowseEntry, raw bool, previewCap, inlineCap int64, redact func(string) string) Preview {
+	resp := Preview{Entry: e, Kind: "binary"}
 	switch {
 	case e.Dir:
 		resp.Kind = "dir"
@@ -83,7 +108,7 @@ func buildPreview(e analysis.BrowseEntry, raw bool, previewCap, inlineCap int64,
 		resp.Text = string(show)
 		resp.HTML = highlightHTML(e.Name, show)
 	}
-	if resp.Kind == "binary" && (e.OSPath != "" || e.Node != nil) {
+	if resp.Kind == "binary" && e.HasContent() {
 		if data, trunc, err := analysis.ReadEntry(e, previewCap); err == nil && isPDF(e, data, inlineCap) {
 			resp.Kind = "pdf"
 		} else if err == nil {
@@ -107,7 +132,7 @@ func buildPreview(e analysis.BrowseEntry, raw bool, previewCap, inlineCap int64,
 // serveRaw streams an entry: an image inline (capped), a PDF inline (if under the
 // cap), or any file as a download if the caller may.
 func serveRaw(w http.ResponseWriter, r *http.Request, e analysis.BrowseEntry, imageCap int64, allowDownload func(*http.Request) bool, onRead func(e analysis.BrowseEntry, sha256, md5, sha1 string, size int64), fail func(http.ResponseWriter, int, error)) {
-	if e.Dir || (e.OSPath == "" && e.Node == nil) {
+	if !e.HasContent() {
 		fail(w, http.StatusBadRequest, errors.New("nothing to read"))
 		return
 	}

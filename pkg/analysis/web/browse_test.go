@@ -82,7 +82,7 @@ func TestBrowsePageAndLevels(t *testing.T) {
 
 func TestBrowsePreviewText(t *testing.T) {
 	srv := browseServe(t, BrowseOptions{})
-	var p previewResp
+	var p Preview
 	getJSON(t, srv, "/api/preview?name=notes.txt", &p)
 	if p.Kind != "text" || !strings.Contains(p.Text, "hello <b>world</b>") || strings.Contains(p.HTML, "<b>world") || !strings.Contains(p.HTML, "&lt;") {
 		t.Errorf("text preview must be escaped HTML: %+v", p)
@@ -142,7 +142,7 @@ func TestBrowseRawImagesAndDownloads(t *testing.T) {
 		inlineCode int
 	}{{0, "pdf", 200}, {10, "binary", 400}} {
 		s := browseServe(t, BrowseOptions{ImageCap: c.cap})
-		var p previewResp
+		var p Preview
 		getJSON(t, s, "/api/preview?name=doc.pdf", &p)
 		r, err := http.Get(s.URL + "/api/raw?name=doc.pdf")
 		if err != nil {
@@ -168,7 +168,7 @@ func TestBrowseReconRunsInTheBackground(t *testing.T) {
 	if !info.Recon {
 		t.Error("the page is not told recon is on")
 	}
-	var p previewResp
+	var p Preview
 	getJSON(t, srv, "/api/preview?name=notes.txt", &p)
 	if p.Recon == nil || p.Recon.State != "running" {
 		t.Fatalf("first ask: %+v", p.Recon)
@@ -186,7 +186,7 @@ func TestBrowseReconRunsInTheBackground(t *testing.T) {
 	}
 	// Without a Recon hook, previews carry none.
 	plain := browseServe(t, BrowseOptions{})
-	var q previewResp
+	var q Preview
 	getJSON(t, plain, "/api/preview?name=notes.txt", &q)
 	if q.Recon != nil {
 		t.Errorf("recon without a hook: %+v", q.Recon)
@@ -202,7 +202,7 @@ func TestBrowsePreviewOfABinaryListsItsStrings(t *testing.T) {
 	}
 	srv := httptest.NewServer(BrowseHandler(b, BrowseOptions{}))
 	defer srv.Close()
-	var p previewResp
+	var p Preview
 	getJSON(t, srv, "/api/preview?name=prog.bin", &p)
 	if p.Kind != "binary" || len(p.Strings) != 1 || p.Strings[0] != "a printable string here" {
 		t.Errorf("%+v", p)

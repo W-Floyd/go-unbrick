@@ -22,6 +22,33 @@ window.unbrick = (() => {
     return r.json();
   };
 
+  // getLevel asks for a level with preview=1: its entries, and a promise of the preview,
+  // which the server sends after them, from the JSON's second line on.
+  const getLevel = async (url) => {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const body = r.body.getReader();
+    const dec = new TextDecoder();
+    let text = '';
+    const more = async () => {
+      const { done, value } = await body.read();
+      text += done ? dec.decode() : dec.decode(value, { stream: true });
+      return !done;
+    };
+    let end = -1;
+    for (let from = 0, open = true; end < 0 && open; end = text.indexOf('\n', from)) {
+      from = text.length;
+      open = await more();
+    }
+    const { entries } = JSON.parse(text.slice(0, end) + '}');
+    const preview = (async () => {
+      while (await more());
+      return JSON.parse('{' + text.slice(text.indexOf(',', end) + 1)).preview;
+    })();
+    preview.catch(() => {}); // told to whoever awaits it, if anyone still does
+    return { entries, preview };
+  };
+
   const escapeHTML = (s) => (s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
   // nav is the part of a page's Alpine component that goes in and out of levels and
@@ -78,21 +105,22 @@ window.unbrick = (() => {
       try { await this.loadLevel(); } catch (e) { /* not there (yet) */ }
     },
 
-    async up() {
-      if (!this.path.length) return;
-      const from = this.path[this.path.length - 1];
-      this.path = this.path.slice(0, -1);
-      this.sel = from;
+    up() { return this.goTo(this.path.length - 1); },
+    // goTo goes back up to n levels deep, on what was gone into from there.
+    async goTo(n) {
+      if (n < 0 || n >= this.path.length) return;
+      this.sel = this.path[n];
+      this.path = this.path.slice(0, n);
       if (cfg.onMove) cfg.onMove(this);
       await this.loadLevel();
     },
-    async goTo(n) { while (this.path.length > n) await this.up(); },
-    // enter goes into a level: the page decides first whether there is one.
-    async enter(name) {
+    // enter goes into a level: the page decides first whether there is one. got is for
+    // its loadLevel, if it has the level already.
+    async enter(name, got) {
       this.path = [...this.path, name];
       this.sel = ''; this.entries = [];
       if (cfg.onMove) cfg.onMove(this);
-      await this.loadLevel();
+      await this.loadLevel(got);
     },
 
     // narrow says the window is a phone's: the list over the entry, rather than beside it.
@@ -180,7 +208,7 @@ window.unbrick = (() => {
   };
 
   return {
-    q, store, size, get, escapeHTML, previewHTML, nav, progressLine, watchProgress,
+    q, store, size, get, getLevel, escapeHTML, previewHTML, nav, progressLine, watchProgress,
     trim: (n) => n.replace(/\/$/, ''),
     count: (n) => n + (n === 1 ? ' byte' : ' bytes'),
     pct: (part, whole) => (whole ? Math.round(100 * part / whole) + '%' : '—'),

@@ -12,7 +12,6 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net/http"
 	"strconv"
 	"sync"
@@ -90,8 +89,7 @@ func Handler(run *analysis.Run, opts Options) http.Handler {
 	mux.HandleFunc("/api/entry", s.entry)
 	mux.HandleFunc("/api/raw", s.raw)
 	mux.HandleFunc("/api/deepen", s.deepen)
-	sub, _ := fs.Sub(assets, "static")
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.HandleFunc("/", serveStatic("index.html"))
 	return mux
 }
 
@@ -207,7 +205,7 @@ func (s *server) entry(w http.ResponseWriter, r *http.Request) {
 		Detail    *analysis.EntryDetail `json:"detail,omitempty"`
 		Container *containerResp        `json:"container,omitempty"`
 		Loading   *loadingResp          `json:"loading,omitempty"`
-		Preview   *previewResp          `json:"preview,omitempty"` // a file on one side only: previewed as browse would
+		Preview   *Preview              `json:"preview,omitempty"` // a file on one side only: previewed as browse would
 	}{Entry: e, Title: e.Title()}
 	if !e.HasFiles() {
 		writeJSON(w, resp)

@@ -2,11 +2,10 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
-	"regexp"
 	"sync"
 
 	"github.com/alecthomas/chroma/v2"
@@ -48,17 +47,33 @@ type BrowseOptions struct {
 	ReconFull ReconFunc
 }
 
-// BrowseHandler serves a Browser to a browser: the same levels, previews and
-// reports the terminal browser shows, as a JSON API and an embedded Alpine.js
-// page. Mount it anywhere; it uses relative URLs.
-func BrowseHandler(b *analysis.Browser, opts BrowseOptions) http.Handler {
-	if opts.PreviewCap <= 0 {
-		opts.PreviewCap = analysis.PreviewCap
+func (o BrowseOptions) withDefaults() BrowseOptions {
+	if o.PreviewCap <= 0 {
+		o.PreviewCap = analysis.PreviewCap
 	}
-	if opts.ImageCap <= 0 {
-		opts.ImageCap = 32 << 20
+	if o.ImageCap <= 0 {
+		o.ImageCap = 32 << 20
 	}
-	s := &browseServer{b: b, opts: opts, jobs: map[string]*reconJob{}}
+	return o
+}
+
+func (o BrowseOptions) redact(m string) string {
+	if o.Redact != nil {
+		return o.Redact(m)
+	}
+	return m
+}
+
+func (o BrowseOptions) fail(w http.ResponseWriter, code int, err error) {
+	http.Error(w, o.redact(err.Error()), code)
+}
+
+// BrowseHandler serves a Browser, or another source, to a browser: the same levels,
+// previews and reports the terminal browser shows, as a JSON API and an embedded
+// Alpine.js page. Mount it anywhere; it uses relative URLs.
+func BrowseHandler(src BrowseSource, opts BrowseOptions) http.Handler {
+	opts = opts.withDefaults()
+	s := &browseServer{src: src, opts: opts, jobs: map[string]*reconJob{}}
 	if opts.Recon != nil {
 		s.queue = make(chan *reconJob, 1024)
 		go s.worker()
@@ -66,24 +81,16 @@ func BrowseHandler(b *analysis.Browser, opts BrowseOptions) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/info", s.info)
 	mux.HandleFunc("/api/level", s.level)
-	mux.HandleFunc("/api/progress", progressHandler(s.redact))
+	mux.HandleFunc("/api/progress", progressHandler(opts.redact))
 	mux.HandleFunc("/api/preview", s.preview)
 	mux.HandleFunc("/api/raw", s.raw)
 	mux.HandleFunc("/api/fulldownload", s.fullDownload)
-	mux.HandleFunc("/chroma.css", chromaCSS)
-	sub, _ := fs.Sub(assets, "static")
-	files := http.FileServer(http.FS(sub))
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			r.URL.Path = "/browse.html"
-		}
-		files.ServeHTTP(w, r)
-	})
+	mux.HandleFunc("/", serveStatic("browse.html"))
 	return mux
 }
 
 type browseServer struct {
-	b    *analysis.Browser
+	src  BrowseSource
 	opts BrowseOptions
 
 	mu    sync.Mutex
@@ -91,7 +98,8 @@ type browseServer struct {
 	queue chan *reconJob
 
 	filterMu  sync.Mutex
-	curFilter string // the match/grep pair currently applied, so an unchanged request skips re-opening
+	cur       BrowseSource // src under curFilter; nil before the first request
+	curFilter string       // the match/grep pair currently applied, so an unchanged request skips re-opening
 }
 
 type reconJob struct {
@@ -102,13 +110,7 @@ type reconJob struct {
 	err   string
 }
 
-func (s *browseServer) fail(w http.ResponseWriter, code int, err error) {
-	m := err.Error()
-	if s.opts.Redact != nil {
-		m = s.opts.Redact(m)
-	}
-	http.Error(w, m, code)
-}
+func (s *browseServer) fail(w http.ResponseWriter, code int, err error) { s.opts.fail(w, code, err) }
 
 func (s *browseServer) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, struct {
@@ -151,10 +153,11 @@ func (s *browseServer) fullDownload(w http.ResponseWriter, r *http.Request) {
 // locate is the level and entry a request names, in analysis.Location's form.
 func (s *browseServer) locate(r *http.Request) (*analysis.BrowseLevel, analysis.BrowseEntry, error) {
 	loc := analysis.ParseLocation(r.URL.RawQuery)
-	if err := s.applyFilters(loc.Match, loc.Grep); err != nil {
+	src, err := s.source(loc.Match, loc.Grep)
+	if err != nil {
 		return nil, analysis.BrowseEntry{}, err
 	}
-	l, err := s.b.LevelAt(loc.Path)
+	l, err := src.LevelAt(loc.Path)
 	if err != nil {
 		return nil, analysis.BrowseEntry{}, err
 	}
@@ -172,43 +175,16 @@ func (s *browseServer) locate(r *http.Request) (*analysis.BrowseLevel, analysis.
 	return l, e, nil
 }
 
-// applyFilters compiles match/grep and, if they differ from what is currently
-// applied, updates the browser's filters (analysis.Browser.SetFilters) to match.
-// A no-op when both are already current, so navigating within an unchanged
-// filter doesn't re-open the input on every request. filterMu is held for the
-// whole call, not just the check: a page's own first several requests can
-// land before any has finished, all finding the filter not yet set, and
-// SetFilters (it writes the process-global BrowseMatch/BrowseGrep/BrowseDepth,
-// and swaps what the browser's level cache points to) is not meant to be
-// called twice at once for the one browser.
-func (s *browseServer) applyFilters(match, grep string) error {
-	key := match + "\x00" + grep
-	s.filterMu.Lock()
-	defer s.filterMu.Unlock()
-	if key == s.curFilter {
-		return nil
-	}
-	var matchRe, grepRe *regexp.Regexp
-	var err error
-	if match != "" {
-		if matchRe, err = regexp.Compile(match); err != nil {
-			return fmt.Errorf("match: %w", err)
-		}
-	}
-	if grep != "" {
-		if grepRe, err = regexp.Compile(grep); err != nil {
-			return fmt.Errorf("grep: %w", err)
-		}
-	}
-	if err := s.b.SetFilters(matchRe, grepRe, analysis.BrowseDepth); err != nil {
-		return err
-	}
-	s.curFilter = key
-	return nil
-}
-
+// level lists a level. With preview=1 the answer also has, as "preview", what
+// api/preview gives for the entry named or, if none is or it is not there, the first. The
+// listing is sent before that is made, as the JSON's first line; "preview" is null if the
+// level is empty, or if the listing could not be sent ahead.
 func (s *browseServer) level(w http.ResponseWriter, r *http.Request) {
-	l, _, err := s.locate(r)
+	withPreview := r.URL.Query().Get("preview") == "1"
+	l, e, err := s.locate(r)
+	if withPreview && l != nil && errors.Is(err, analysis.ErrNoSuchEntry) {
+		err = nil
+	}
 	if err != nil {
 		s.fail(w, http.StatusNotFound, err)
 		return
@@ -217,10 +193,33 @@ func (s *browseServer) level(w http.ResponseWriter, r *http.Request) {
 	if es == nil {
 		es = []analysis.BrowseEntry{}
 	}
-	writeJSON(w, struct {
+	resp := struct {
 		Title   string                 `json:"title"`
 		Entries []analysis.BrowseEntry `json:"entries"`
-	}{l.Title, es})
+	}{l.Title, es}
+	if !withPreview {
+		writeJSON(w, resp)
+		return
+	}
+	listing, err := json.Marshal(resp)
+	if err != nil {
+		s.fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no") // nginx would hold the listing back
+	w.Write(append(listing[:len(listing)-1], '\n'))
+	preview := []byte("null")
+	if len(es) > 0 && http.NewResponseController(w).Flush() == nil {
+		if e.Name == "" {
+			e = es[0]
+		}
+		if b, err := json.Marshal(s.previewOf(e, r)); err == nil {
+			preview = b
+		}
+	}
+	fmt.Fprintf(w, ",\"preview\":%s}\n", preview)
 }
 
 func (s *browseServer) preview(w http.ResponseWriter, r *http.Request) {
@@ -229,23 +228,21 @@ func (s *browseServer) preview(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusNotFound, err)
 		return
 	}
-	resp := buildPreview(e, r.URL.Query().Get("raw") == "1", s.opts.PreviewCap, s.opts.ImageCap, s.redact)
-	if !e.Dir && s.opts.Recon != nil {
-		resp.Recon = s.recon(e)
-	}
-	writeJSON(w, resp)
+	writeJSON(w, s.previewOf(e, r))
 }
 
-func (s *browseServer) redact(m string) string {
-	if s.opts.Redact != nil {
-		return s.opts.Redact(m)
+// previewOf is the preview of e in the form r asks for, with its report.
+func (s *browseServer) previewOf(e analysis.BrowseEntry, r *http.Request) Preview {
+	p := buildPreview(e, r.URL.Query().Get("raw") == "1", s.opts.PreviewCap, s.opts.ImageCap, s.opts.redact)
+	if !e.Dir && s.opts.Recon != nil {
+		p.Recon = s.recon(e)
 	}
-	return m
+	return p
 }
 
 // recon is the report for an entry: queued on first ask, then answered with its
 // state until it lands.
-func (s *browseServer) recon(e analysis.BrowseEntry) *reconResp {
+func (s *browseServer) recon(e analysis.BrowseEntry) *ReconState {
 	k := e.Key()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,16 +254,16 @@ func (s *browseServer) recon(e analysis.BrowseEntry) *reconResp {
 		case s.queue <- j:
 		default:
 			delete(s.jobs, k) // the queue is full: ask again later
-			return &reconResp{State: "running"}
+			return &ReconState{State: "running"}
 		}
 	}
 	switch {
 	case !j.done:
-		return &reconResp{State: "running"}
+		return &ReconState{State: "running"}
 	case j.err != "":
-		return &reconResp{State: "failed", Err: s.redact(j.err), Text: j.text}
+		return &ReconState{State: "failed", Err: s.opts.redact(j.err), Text: j.text}
 	}
-	return &reconResp{State: "done", Text: j.text}
+	return &ReconState{State: "done", Text: j.text}
 }
 
 // worker runs the reports one at a time: recon spools members to disk and the
@@ -325,11 +322,9 @@ func highlightHTML(name string, content []byte) string {
 
 // chromaCSS is the token classes' colours, a light style and a dark one chosen by
 // the page's colour scheme.
-func chromaCSS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Cache-Control", "max-age=3600")
+func chromaCSS() []byte {
 	var light, dark bytes.Buffer
 	htmlFormatter.WriteCSS(&light, styles.Get("github"))
 	htmlFormatter.WriteCSS(&dark, styles.Get("github-dark"))
-	fmt.Fprintf(w, "%s\n@media (prefers-color-scheme: dark) {\n%s\n}\n", light.String(), dark.String())
+	return fmt.Appendf(nil, "%s\n@media (prefers-color-scheme: dark) {\n%s\n}\n", light.String(), dark.String())
 }

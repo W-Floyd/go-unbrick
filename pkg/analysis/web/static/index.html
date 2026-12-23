@@ -13,7 +13,7 @@
 <script defer src="app.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
-<body x-data="app()" x-init="init()" @keydown.window="key($event)">
+<body x-data="app()" @keydown.window="key($event)">
 <header>
   <strong x-text="state.title || 'Comparing'"></strong>
   <span class="summary" x-text="state.summary"></span>

@@ -44,6 +44,31 @@ type BrowseEntry struct {
 	OSPath string      `json:"-"` // a file or directory on disk (or ssh://)
 	Node   *carve.Node `json:"-"` // a member of a container
 	Group  *Group      `json:"-"` // a directory implied by a container's member names
+
+	// Content opens a file that is none of the above, of an embedder's own storage: Size
+	// bytes. If what it returns is also an io.Closer, it is closed after use.
+	Content func() (io.ReaderAt, error) `json:"-"`
+}
+
+// FileEntry is a file that is size bytes of r, with what a listing says of it from its
+// start: its label, and whether it is text or an image. Whether it can be gone into is
+// for the caller to say.
+func FileEntry(name string, size int64, r io.ReaderAt) (BrowseEntry, error) {
+	head := make([]byte, min(max(size, 0), 8192))
+	if n, err := r.ReadAt(head, 0); n < len(head) {
+		if err == nil || errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
+		return BrowseEntry{}, fmt.Errorf("%s: %w", name, err)
+	}
+	at := io.NewSectionReader(r, 0, size) // no Closer: r stays the caller's
+	return BrowseEntry{Name: name, Size: size, Label: TypeLabel(name, head), Text: LooksLikeText(name, head),
+		Image: LooksLikeImage(head), Content: func() (io.ReaderAt, error) { return at, nil }}, nil
+}
+
+// HasContent reports whether the entry has bytes to read.
+func (e BrowseEntry) HasContent() bool {
+	return !e.Dir && (e.OSPath != "" || e.Node != nil || e.Content != nil)
 }
 
 // Key identifies the entry among its level's: two members can share a name, the
@@ -56,6 +81,8 @@ func (e BrowseEntry) Key() string {
 		return "os:" + e.OSPath
 	case e.Node != nil:
 		return fmt.Sprintf("node:%p", e.Node)
+	case e.Content != nil:
+		return "path:" + e.Path
 	}
 	return "name:" + e.Name
 }
@@ -475,17 +502,9 @@ func contentMatches(e BrowseEntry) bool {
 // PreviewCap bounds how much of a file ReadEntry reads for a preview.
 const PreviewCap = 256 << 10
 
-// ReadEntry reads up to limit bytes of an entry, from disk or from its node.
+// ReadEntry reads up to limit bytes of an entry, wherever it is.
 func ReadEntry(e BrowseEntry, limit int64) (data []byte, truncated bool, err error) {
-	var r io.ReadCloser
-	switch {
-	case e.OSPath != "":
-		r, err = infile.Open(e.OSPath)
-	case e.Node != nil:
-		r, err = e.Node.Reader()
-	default:
-		return nil, false, fmt.Errorf("%s has no readable content", e.Name)
-	}
+	r, err := OpenEntryReader(e)
 	if err != nil {
 		return nil, false, err
 	}
@@ -507,6 +526,19 @@ func OpenEntryReader(e BrowseEntry) (io.ReadCloser, error) {
 		return infile.Open(e.OSPath)
 	case e.Node != nil:
 		return e.Node.Reader()
+	case e.Content != nil:
+		at, err := e.Content()
+		if err != nil {
+			return nil, err
+		}
+		r := struct {
+			io.Reader
+			io.Closer
+		}{io.NewSectionReader(at, 0, e.Size), io.NopCloser(nil)}
+		if c, ok := at.(io.Closer); ok {
+			r.Closer = c
+		}
+		return r, nil
 	}
 	return nil, fmt.Errorf("%s has no readable content", e.Name)
 }

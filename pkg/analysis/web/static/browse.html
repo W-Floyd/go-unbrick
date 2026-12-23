@@ -13,7 +13,7 @@
 <script defer src="browse.js"></script>
 <script defer src="alpine.min.js"></script>
 </head>
-<body x-data="browse()" x-init="init()" @keydown.window="key($event)">
+<body x-data="browse()" @keydown.window="key($event)">
 <header>
   <strong x-text="info.title || 'Browse'"></strong>
   <span class="err" x-show="error" x-text="error"></span>
@@ -42,7 +42,7 @@
         <span class="glyph" x-text="glyph(e)"></span>
         <span class="name" x-text="e.name"></span>
         <span class="note" x-text="(e.size >= 0 ? size(e.size) + '  ' : '') + (e.dir ? 'directory' : e.label)"></span>
-        <button class="go" x-show="e.openable" title="open" aria-label="open" @click.stop="select(e).then(() => open(e))">›</button>
+        <button class="go" x-show="e.openable" title="open" aria-label="open" @click.stop="open(e)">›</button>
       </div>
     </template>
     <p class="empty" x-show="!entries.length && !loading">empty</p>
