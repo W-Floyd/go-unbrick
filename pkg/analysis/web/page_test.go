@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,9 +77,9 @@ func TestBrowsePageRequests(t *testing.T) {
 
 // Alpine calls a component's init itself.
 func TestPagesStartOnce(t *testing.T) {
-	for name, f := range staticFiles() {
-		if strings.HasSuffix(name, ".html") && bytes.Contains(f.body, []byte("x-init")) {
-			t.Errorf("%s has an x-init", name)
+	for _, name := range []string{"index.html", "browse.html"} {
+		if b := newPage(name, "").body; !bytes.Contains(b, []byte("x-data")) || bytes.Contains(b, []byte("x-init")) {
+			t.Errorf("%s has no x-data, or an x-init", name)
 		}
 	}
 }
@@ -104,10 +105,21 @@ func TestStaticFilesAreKept(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp, string(b)
 	}
-	for _, c := range []struct{ name, url, unversioned string }{
-		{"diff", run.URL, "no-cache"},
-		{"browse", browse.URL, "no-cache"},
-		{"browse, in a host that says no-store", hosted.URL, "no-store"},
+	src := memory{files: map[string]string{"a.txt": "a"}}
+	mux := http.NewServeMux()
+	mux.Handle("/static/", http.StripPrefix("/static", StaticHandler()))
+	mux.Handle("/browse/a/", http.StripPrefix("/browse/a", BrowseHandler(src, BrowseOptions{StaticURL: "/static"})))
+	mux.Handle("/browse/b/", http.StripPrefix("/browse/b", BrowseHandler(src, BrowseOptions{StaticURL: "../../static/"})))
+	mux.Handle("/diff/", http.StripPrefix("/diff", Handler(analysis.Start(analysis.Config{A: t.TempDir(), B: t.TempDir()}), Options{StaticURL: "/static"})))
+	many := httptest.NewServer(mux)
+	defer many.Close()
+	for _, c := range []struct{ name, url, files, unversioned string }{
+		{"diff", run.URL, run.URL, "no-cache"},
+		{"browse", browse.URL, browse.URL, "no-cache"},
+		{"browse, in a host that says no-store", hosted.URL, hosted.URL, "no-store"},
+		{"browse, shared files", many.URL + "/browse/a", many.URL + "/static", "no-cache"},
+		{"browse, shared files by a relative URL", many.URL + "/browse/b", many.URL + "/static", "no-cache"},
+		{"diff, shared files", many.URL + "/diff", many.URL + "/static", "no-cache"},
 	} {
 		resp, page := get(c.url+"/", "")
 		if cc := resp.Header.Get("Cache-Control"); cc != c.unversioned {
@@ -118,17 +130,24 @@ func TestStaticFilesAreKept(t *testing.T) {
 			t.Fatalf("%s: %d files in the page: %q", c.name, len(refs), refs)
 		}
 		for _, ref := range refs {
-			name, _, versioned := strings.Cut(ref[1], "?v=")
-			resp, body := get(c.url+"/"+ref[1], "")
+			at, err := resp.Request.URL.Parse(ref[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			name, _, versioned := strings.Cut(at.String(), "?v=")
+			if path.Dir(at.Path) != path.Dir(strings.TrimPrefix(c.files, "http://"+at.Host)+"/x") {
+				t.Errorf("%s: %s is not under %s", c.name, at, c.files)
+			}
+			resp, body := get(at.String(), "")
 			etag := resp.Header.Get("ETag")
 			if !versioned || resp.StatusCode != 200 || body == "" || resp.Header.Get("Cache-Control") != forever || etag == "" {
 				t.Errorf("%s: %s: %s %v", c.name, ref[1], resp.Status, resp.Header)
 			}
-			if resp, _ := get(c.url+"/"+ref[1], etag); resp.StatusCode != http.StatusNotModified {
+			if resp, _ := get(at.String(), etag); resp.StatusCode != http.StatusNotModified {
 				t.Errorf("%s: %s again: %s", c.name, name, resp.Status)
 			}
 			for _, old := range []string{name, name + "?v=0123"} {
-				if resp, _ := get(c.url+"/"+old, ""); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != c.unversioned {
+				if resp, _ := get(old, ""); resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != c.unversioned {
 					t.Errorf("%s: %s: %s %q", c.name, old, resp.Status, resp.Header.Get("Cache-Control"))
 				}
 			}

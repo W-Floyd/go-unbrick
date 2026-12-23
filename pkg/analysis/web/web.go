@@ -55,6 +55,10 @@ type Options struct {
 	// take the inputs' absolute paths out of them: strings.ReplaceAll(s, root, "")
 	// or the like. Nil sends them as they are.
 	Redact func(string) string
+
+	// StaticURL is where the host has mounted StaticHandler, absolute ("/static") or
+	// relative to the page. Empty, the page uses its own copies.
+	StaticURL string
 }
 
 const (
@@ -89,7 +93,7 @@ func Handler(run *analysis.Run, opts Options) http.Handler {
 	mux.HandleFunc("/api/entry", s.entry)
 	mux.HandleFunc("/api/raw", s.raw)
 	mux.HandleFunc("/api/deepen", s.deepen)
-	mux.HandleFunc("/", serveStatic("index.html"))
+	mux.Handle("/", pageHandler("index.html", opts.StaticURL))
 	return mux
 }
 

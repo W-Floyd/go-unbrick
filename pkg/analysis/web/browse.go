@@ -45,6 +45,8 @@ type BrowseOptions struct {
 	// ReconFull, when set, adds a "download" button to an entry: its report is made again by
 	// this, which fetches in full what the entry needs more of than ranges give.
 	ReconFull ReconFunc
+	// StaticURL is where the host has mounted StaticHandler (see Options.StaticURL).
+	StaticURL string
 }
 
 func (o BrowseOptions) withDefaults() BrowseOptions {
@@ -85,7 +87,7 @@ func BrowseHandler(src BrowseSource, opts BrowseOptions) http.Handler {
 	mux.HandleFunc("/api/preview", s.preview)
 	mux.HandleFunc("/api/raw", s.raw)
 	mux.HandleFunc("/api/fulldownload", s.fullDownload)
-	mux.HandleFunc("/", serveStatic("browse.html"))
+	mux.Handle("/", pageHandler("browse.html", opts.StaticURL))
 	return mux
 }
 
