@@ -33,6 +33,13 @@ func FromReaderAt(name string, ra io.ReaderAt, size int64) *Node {
 	return ic.FromReaderAt(name, ra, size)
 }
 
+// FromContent is FromReaderAt for bytes that a content store calls id: two such nodes hold
+// the same bytes if and only if their ids are equal, so comparing them reads neither. All
+// the nodes of a comparison made this way must be from one store.
+func FromContent(name string, ra io.ReaderAt, size int64, id string) *Node {
+	return ic.FromContent(name, ra, size, id)
+}
+
 // FromBytes makes a node of bytes in memory.
 func FromBytes(name string, b []byte) *Node { return ic.FromBytes(name, b) }
 

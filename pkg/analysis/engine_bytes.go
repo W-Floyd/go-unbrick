@@ -20,6 +20,7 @@ const (
 // sameBytes reports whether two members hold the same bytes, doing the
 // cheapest check that can decide and stopping at the first difference:
 //
+//  0. a content store's ids, when both have one;
 //  1. sizes, when both are known;
 //  2. digests already in the cache for both;
 //  3. the first and last probeBlock bytes of each, where they read at random;
@@ -30,6 +31,9 @@ const (
 // digests of both are known and cached. A pair that differs early costs a few
 // blocks, however large.
 func sameBytes(a, b *carve.Node) (bool, error) {
+	if same, known := sameContentID(a, b); known {
+		return same, nil
+	}
 	if sameFile(a, b) {
 		return true, nil
 	}
@@ -46,6 +50,13 @@ func sameBytes(a, b *carve.Node) (bool, error) {
 		return false, err
 	}
 	return readTogether(a, b, ka, kb)
+}
+
+// sameContentID says whether a content store's ids make two nodes the same bytes. known is
+// false unless both have one.
+func sameContentID(a, b *carve.Node) (same, known bool) {
+	ia, ib := a.ContentID(), b.ContentID()
+	return ia == ib, ia != "" && ib != ""
 }
 
 // sameFile says whether two nodes are the very same bytes on disk: one file seen

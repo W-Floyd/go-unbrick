@@ -71,7 +71,7 @@ const (
 	Same           Kind = '='
 	Dir            Kind = '/' // a directory, made from the paths of entries
 	Up             Kind = '↑' // ".." in a level that has one above
-	MetaOnly       Kind = '≡' // a pair of tars or zips whose members are all the same but whose headers differ (times, owners)
+	MetaOnly       Kind = '≡' // two containers that hold the same but are packed differently: other times or owners in their headers, another compression, or such a pair inside
 	Note           Kind = 0   // a message, not a pair (an error from comparing)
 )
 
@@ -101,7 +101,7 @@ func (k Kind) Label() string {
 	case Same:
 		return "unchanged"
 	case MetaOnly:
-		return "same members, headers differ"
+		return "same contents, packed differently"
 	}
 	return ""
 }
@@ -207,7 +207,7 @@ func (r *Run) pairRoot(pathA, pathB, member string) *treeDiffTally {
 		return nil
 	}
 	root := &treeDiffTally{}
-	root.lines = []*diffLine{(&diffLine{text: "  ~ " + name}).tag('~', name, a, b)}
+	root.lines = []*diffLine{(&diffLine{text: "  ~ " + name, uncompared: true}).tag('~', name, a, b)}
 	return root
 }
 

@@ -236,7 +236,13 @@ func (t *treeDiffTally) merge(sub *treeDiffTally) {
 // claimState says whether stated hashes name x and y with one algorithm, which
 // settles whether their bytes differ without opening either, and if so whether
 // they are equal.
+//
+// A content store's ids settle it only when they are equal. Two that differ are no news of
+// what containers hold, and comparing files by them reads nothing either (see compare).
 func (t *treeDiffTally) claimState(x, y *carve.Node, path string) (settled, equal bool) {
+	if same, known := sameContentID(x, y); known {
+		return same, same
+	}
 	if !diffTrust {
 		return false, false
 	}
@@ -244,12 +250,12 @@ func (t *treeDiffTally) claimState(x, y *carve.Node, path string) (settled, equa
 }
 
 // compareInside compares two containers member by member and reports them as
-// unchanged when nothing inside differs, else as changed with the differences
-// listed beneath. It returns false, having printed nothing, when either cannot
-// be opened, so the caller can fall back to comparing whole bytes.
+// unchanged when nothing inside differs, as packed differently ('≡') when only that
+// does, else as changed with the differences listed beneath. It returns false, having
+// printed nothing, when either cannot be opened, so the caller can fall back to
+// comparing whole bytes.
 //
-// bytesDiffer says stated hashes already show the containers' bytes differ, so
-// members that all match are reported as a change anyway, and explained.
+// bytesDiffer says stated hashes already show the containers' bytes differ.
 func (t *treeDiffTally) compareInside(x, y *carve.Node, path, indent string, depth int, verbose, bytesDiffer bool) bool {
 	if dprof != nil {
 		cx, cy := claimsFor(t.claimsA, path, x), claimsFor(t.claimsB, path, y)
@@ -272,29 +278,33 @@ func (t *treeDiffTally) compareInside(x, y *carve.Node, path, indent string, dep
 	}
 	sub.pairRenames()
 	sub.pairSimilar()
-	switch {
-	case !(t.hit(path) && t.hitContent(x, y)) && sub.differences() == 0:
+	if !(t.hit(path) && t.hitContent(x, y)) && sub.differences() == 0 {
 		// Opened only to look for matches, and none differ.
 		live(func() { line.subT, line.drop = nil, true })
-	case sub.differences() == 0 && bytesDiffer:
-		t.changed++
-		t.trusted += sub.trusted
-		live(func() {
-			line.subT = nil
-			line.compared = true
-			line.text = fmt.Sprintf("%s~ %-48s %10s -> %s  (members identical; container bytes differ)", indent, path, size(x), size(y))
-		})
-	case sub.differences() == 0 && headerDiff(x, y) != "":
-		// Every member is the same, but the containers record different times or
-		// owners: not "unchanged", and not a change to any member either.
-		meta := headerDiff(x, y)
+		return true
+	}
+	bytesDiffer = bytesDiffer || knownToDiffer(x, y)
+	meta := ""
+	inside, only := repacked(sub.lines)
+	if only {
+		meta = packedNote(x, y, inside, bytesDiffer)
+	}
+	switch {
+	case meta != "" && inside == 0:
 		t.metaOnly++
 		t.trusted += sub.trusted
 		live(func() {
 			line.subT, line.compared, line.kind, line.meta = nil, true, '≡', meta
-			line.text = fmt.Sprintf("%s≡ %-48s %10s  (members identical; %s)", indent, path, size(x), meta)
+			line.text = fmt.Sprintf("%s≡ %-48s %10s  (members identical; %s)", indent, path, sizes(x, y), meta)
 		})
-	case sub.differences() == 0:
+	case meta != "":
+		t.metaOnly++
+		t.merge(sub)
+		live(func() {
+			line.subT, line.sub, line.compared, line.kind, line.meta = nil, sub.lines, true, '≡', meta
+			line.text = fmt.Sprintf("%s≡ %-48s %10s  (contents identical; %s)", indent, path, sizes(x, y), meta)
+		})
+	case sub.differences() == 0 && (only || !bytesDiffer):
 		t.same++
 		t.trusted += sub.trusted
 		live(func() {
@@ -324,6 +334,61 @@ func (t *treeDiffTally) metaNote() string {
 		return ""
 	}
 	return fmt.Sprintf(", %d metadata-only", t.metaOnly)
+}
+
+// sizes is the two sides' sizes, once if they read the same.
+func sizes(x, y *carve.Node) string {
+	if size(x) == size(y) {
+		return size(x)
+	}
+	return size(x) + " -> " + size(y)
+}
+
+// repacked counts the containers among a container's lines that hold the same and are
+// packed differently. only is false if anything else there differs, or could not be
+// compared.
+func repacked(ls []*diffLine) (n int, only bool) {
+	for _, l := range ls {
+		switch {
+		case l.drop || l.kind == '=':
+		case l.kind == '≡':
+			n++
+		default:
+			return 0, false
+		}
+	}
+	return n, true
+}
+
+// packedNote says how two containers that hold the same differ themselves: in the packing
+// of as many members as inside, or else in their headers, or, if neither tells and their
+// bytes are known to differ, only that they do. "" if they may not differ.
+func packedNote(x, y *carve.Node, inside int, bytesDiffer bool) string {
+	if inside > 0 {
+		return insideNote(inside) // which shows in the headers too, as another size
+	}
+	if s := headerDiff(x, y); s != "" {
+		return s
+	}
+	if bytesDiffer {
+		return "packed differently"
+	}
+	return ""
+}
+
+// knownToDiffer says whether x and y are known, unread, not to be the same bytes.
+func knownToDiffer(x, y *carve.Node) bool {
+	if same, known := sameContentID(x, y); known {
+		return !same
+	}
+	return x.Size >= 0 && y.Size >= 0 && x.Size != y.Size
+}
+
+func insideNote(n int) string {
+	if n == 1 {
+		return "1 member packed differently"
+	}
+	return fmt.Sprintf("%d members packed differently", n)
 }
 
 // headerDiff says what differs in the headers of two tars (or two zips) whose

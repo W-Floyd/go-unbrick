@@ -48,6 +48,7 @@ type Node struct {
 	stream  func() (io.ReadCloser, error)
 	path    string // the input itself, for the root
 	id      string // names the content for caching; "" when it cannot be
+	content string // a content store's id for the bytes; "" from anywhere else
 	claim   *Claim // what the container says this member digests to
 	src     *source
 	defl    *srcfile.Deflated
@@ -127,6 +128,19 @@ var roots = struct {
 func FromReaderAt(name string, ra io.ReaderAt, size int64) *Node {
 	return &Node{Name: name, Size: size, at: ra}
 }
+
+// FromContent is FromReaderAt for bytes that a content store calls id.
+func FromContent(name string, ra io.ReaderAt, size int64, id string) *Node {
+	n := FromReaderAt(name, ra, size)
+	if id != "" {
+		n.content, n.id = id, "content\x00"+id
+	}
+	return n
+}
+
+// ContentID is what a content store calls n's bytes (see FromContent), "" if n is from
+// none. Unlike a Claim it is certain, and it tells differing bytes apart too.
+func (n *Node) ContentID() string { return n.content }
 
 // FromBytes makes a node of bytes in memory.
 func FromBytes(name string, b []byte) *Node {

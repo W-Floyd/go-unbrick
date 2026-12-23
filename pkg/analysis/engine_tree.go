@@ -160,8 +160,10 @@ type diffLine struct {
 	// level is how many levels of going deeper (see Run.Deepen) lie between the line and
 	// the first pass: 0 for what the first pass found.
 	level int
-	// meta says, for a kind '≡' line, what differs in the headers: "mtime of 47 of 52 members".
+	// meta says, for a kind '≡' line, how the containers differ (see packedNote).
 	meta string
+	// uncompared says nothing has compared the two sides: they are what was asked about.
+	uncompared bool
 
 	// What the line is about, for a viewer that opens it: its kind ('~' changed,
 	// '>' renamed, '≈' renamed and changed, '+' added, '-' removed, '=' same),
@@ -182,7 +184,7 @@ type treeDiffTally struct {
 	changed, added, removed, same, renamed int
 	trusted                                int // members settled by a manifest, unread
 	similar                                int // renamed and changed
-	metaOnly                               int // containers whose members are all the same and whose headers differ
+	metaOnly                               int // containers that hold the same and are packed differently
 	depth                                  int // container levels left to compare into
 	verbose                                bool
 	// base is where this tally's paths start, from the compared roots: "" for the
@@ -283,6 +285,12 @@ func (t *treeDiffTally) pairRenames() {
 			byClaim[k] = append(byClaim[k], f)
 		}
 	}
+	byContent := map[string][]*diffEnt{}
+	for _, f := range t.fresh {
+		if id := f.node.ContentID(); id != "" {
+			byContent[id] = append(byContent[id], f)
+		}
+	}
 	used := map[*diffEnt]bool{}
 	paired := func(g, f *diffEnt) {
 		used[f] = true
@@ -300,6 +308,16 @@ func (t *treeDiffTally) pairRenames() {
 	for i, g := range t.gone {
 		dprog.at(g.path, i > 0)
 		matched := false
+		for _, f := range byContent[g.node.ContentID()] {
+			if !used[f] {
+				paired(g, f)
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
 		// Both sides' stated hashes name the content: no need to read either.
 		for _, c := range g.claims {
 			for _, f := range byClaim[c.Algo+":"+c.Sum] {
@@ -319,6 +337,9 @@ func (t *treeDiffTally) pairRenames() {
 		for _, f := range bySize[g.node.Size] {
 			if g.node.Size < 0 || used[f] {
 				continue
+			}
+			if _, known := sameContentID(g.node, f.node); known {
+				continue // or it would be paired by now
 			}
 			// Containers are matched by what is inside (pairSimilar), not by
 			// hashing the whole of each.
@@ -474,7 +495,7 @@ func diffNodes(a, b *carve.Node, prefix, indent string, depth int, verbose bool,
 			}
 			t.changed++
 			ln := t.out("%s~ %-48s %10s -> %s", indent, path, size(x), size(y)).tag('~', path, x, y)
-			if x.IsContainer() && y.IsContainer() && depth > 1 {
+			if depth > 1 && x.IsContainer() && y.IsContainer() {
 				if err := diffNodes(x, y, path+"/", indent+"    ", depth-1, verbose, t); err != nil {
 					t.out("%s    (%v)", indent, err)
 				} else {
@@ -498,11 +519,14 @@ func size(n *carve.Node) string {
 func sameContent(a, b *carve.Node) (bool, error) { return sameBytes(a, b) }
 
 // compare says whether two members at path hold the same bytes, reading as
-// little as it can: sizes first; then, if a vendor manifest names either
-// side's hash, that digest — both sides' claims need no read at all, and one
-// side's means hashing only the other with the manifest's algorithm; else
-// SHA-256 of both. Every digest goes through the cache.
+// little as it can: a content store's ids, or sizes, first; then, if a vendor
+// manifest names either side's hash, that digest — both sides' claims need no
+// read at all, and one side's means hashing only the other with the manifest's
+// algorithm; else SHA-256 of both. Every digest goes through the cache.
 func (t *treeDiffTally) compare(x, y *carve.Node, path string) (bool, error) {
+	if same, known := sameContentID(x, y); known {
+		return same, nil
+	}
 	if x.Size >= 0 && y.Size >= 0 && x.Size != y.Size {
 		return false, nil
 	}

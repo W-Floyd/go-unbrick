@@ -369,10 +369,22 @@ func (r *Run) expandLine(l *diffLine) {
 
 // finishLine records on a pair's line that its members were compared, as sub
 // found them, and folds the counts into the run's. A pair renamed and changed
-// whose members all match is only renamed after all.
+// whose members all match is only renamed after all; one changed that holds the same is
+// only packed differently, and so may be the containers around it.
 func (r *Run) finishLine(l *diffLine, sub *treeDiffTally) {
 	same := sub.differences() == 0
+	meta := ""
+	if inside, only := repacked(sub.lines); only && l.kind == '~' {
+		meta = packedNote(l.a, l.b, inside, !l.uncompared || knownToDiffer(l.a, l.b))
+	}
 	root, _, _ := r.get()
+	repack := func(l *diffLine, meta string) {
+		l.kind, l.meta = '≡', meta
+		if !l.uncompared { // it was counted
+			root.changed--
+		}
+		root.metaOnly++
+	}
 	live(func() {
 		for _, k := range sub.lines {
 			k.level = l.level + 1
@@ -382,6 +394,18 @@ func (r *Run) finishLine(l *diffLine, sub *treeDiffTally) {
 			l.kind = '>' // renamed, and nothing inside it differs after all
 			root.similar--
 			root.renamed++
+		}
+		if meta != "" {
+			repack(l, meta)
+			var above []*diffLine
+			findChain(root.lines, nil, l, &above)
+			for i := len(above) - 1; i >= 0; i-- {
+				n, only := repacked(above[i].sub)
+				if !only || above[i].kind != '~' {
+					break
+				}
+				repack(above[i], insideNote(n))
+			}
 		}
 		root.merge(sub)
 	})

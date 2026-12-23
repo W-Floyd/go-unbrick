@@ -443,7 +443,7 @@ func (m *diffTUI) describeContainer(it diffItem) string {
 	b.WriteString(styTitle.Render(it.e.Title()+"  "+it.path) + "\n")
 	b.WriteString(styDim.Render(fmt.Sprintf("A %s    B %s", humanBytes(it.e.SizeA), humanBytes(it.e.SizeB))) + "\n\n")
 	if it.kind == '≡' {
-		b.WriteString("Every member is the same; what the containers record about them differs: " + it.summary + "\n\n" +
+		b.WriteString("What they hold is the same; the containers themselves differ: " + it.summary + "\n\n" +
 			styDim.Render("enter or l to list its members") + "\n")
 	} else if it.summary != "" {
 		b.WriteString("Inside it: " + it.summary + "\n\n" + styDim.Render("enter or l to go in") + "\n")

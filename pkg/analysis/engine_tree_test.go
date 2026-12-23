@@ -426,7 +426,7 @@ func TestDiffClaimedDifferentButMembersIdentical(t *testing.T) {
 	}
 	ra, rb := root(111), root(222)
 	out, _ := captureStdout(func() error { _, err := diffContainers(ra, rb, 3, false); return err })
-	if !strings.Contains(out, "~ pkg.tar") || !strings.Contains(out, "members identical; container bytes differ") {
+	if !strings.Contains(out, "≡ pkg.tar") || !strings.Contains(out, "members identical; packed differently") {
 		t.Errorf("unexplained change:\n%s", out)
 	}
 }

@@ -92,7 +92,7 @@
 
           <template x-if="cur.container">
             <div>
-              <template x-if="cur.entry.kind === 'metadata-only'"><p>Every member is the same; what the containers record about them differs: <span x-text="cur.entry.summary"></span></p></template>
+              <template x-if="cur.entry.kind === 'metadata-only'"><p>What they hold is the same; the containers themselves differ: <span x-text="cur.entry.summary"></span></p></template>
               <template x-if="cur.entry.summary && cur.entry.kind !== 'metadata-only'"><p>Inside it: <span x-text="cur.entry.summary"></span></p></template>
               <template x-if="!cur.entry.summary && (cur.entry.compared || cur.entry.kind === 'renamed')"><p>Nothing inside it differs: its members are all the same.</p></template>
               <template x-if="!cur.entry.summary && !cur.entry.compared && cur.entry.kind !== 'renamed'"><p>Its members were not compared: the depth ran out first. List them to compare them now.</p></template>
