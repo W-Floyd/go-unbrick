@@ -84,6 +84,34 @@ func TestDiffContainersRenames(t *testing.T) {
 	}
 }
 
+func TestDiffNamesFromTheRoot(t *testing.T) {
+	plain := map[string]string{"D/same": "s", "D/edit": "one", "D/gone": "only here"}
+	rooted := map[string]string{"/D/same": "s", "/D/edit": "three", "/D/new": "there alone"}
+	for _, c := range []struct {
+		name string
+		a, b map[string]string
+		want []string
+	}{
+		{"in the second", plain, rooted, []string{"~ D/edit", "- D/gone", "+ /D/new", "1 changed, 1 added, 1 removed, 1 unchanged"}},
+		{"in the first", rooted, plain, []string{"~ D/edit", "- /D/new", "+ D/gone", "1 changed, 1 added, 1 removed, 1 unchanged"}},
+		{"in both", rooted, map[string]string{"/D/same": "s", "/D/edit": "two"}, []string{"~ /D/edit", "- /D/new", "1 changed, 0 added, 1 removed, 1 unchanged"}},
+		{"beside the same name not from it", map[string]string{"x": "one"}, map[string]string{"x": "three", "/x": "other"}, []string{"~ x", "+ /x", "1 changed, 1 added, 0 removed, 0 unchanged"}},
+	} {
+		out, err := captureStdout(func() error {
+			_, err := diffContainers(writeTar(t, "a.tar", c.a), writeTar(t, "b.tar", c.b), 3, false)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range c.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: missing %q in:\n%s", c.name, want, out)
+			}
+		}
+	}
+}
+
 func TestDiffDirectoriesMoves(t *testing.T) {
 	write := func(root string, files map[string]string) string {
 		for n, c := range files {

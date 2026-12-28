@@ -389,6 +389,45 @@ func (t *treeDiffTally) addOnly(n *carve.Node, path, indent string, isNew bool) 
 	}
 }
 
+// pairNames gives two containers' members by the names they are compared under, and those names in
+// order: a member's own, but without its leading "/" where only the other side has it so, as some
+// tars name their files from the root.
+func pairNames(ak, bk []*carve.Node) (byA, byB map[string]*carve.Node, sorted []string) {
+	byName := func(kids []*carve.Node) map[string]*carve.Node {
+		by := map[string]*carve.Node{}
+		for _, k := range kids {
+			// Members carve derives from others (a joined .mdt) would only repeat
+			// their sources' changes.
+			if !strings.HasSuffix(k.Name, ".joined") {
+				by[k.Name] = k
+			}
+		}
+		return by
+	}
+	byA, byB = byName(ak), byName(bk)
+	unroot := func(kids []*carve.Node, own, other map[string]*carve.Node) {
+		for _, k := range kids {
+			rel := strings.TrimLeft(k.Name, "/")
+			if rel != k.Name && own[k.Name] != nil && own[rel] == nil && other[k.Name] == nil && other[rel] != nil {
+				own[rel] = own[k.Name]
+				delete(own, k.Name)
+			}
+		}
+	}
+	unroot(ak, byA, byB)
+	unroot(bk, byB, byA)
+	for n := range byA {
+		sorted = append(sorted, n)
+	}
+	for n := range byB {
+		if byA[n] == nil {
+			sorted = append(sorted, n)
+		}
+	}
+	sort.Strings(sorted)
+	return byA, byB, sorted
+}
+
 // diffNodes lists how b's children differ from a's: gone, new, or changed (a
 // different size, or the same size with different bytes). Unchanged members
 // are counted and, with verbose, listed. prefix is the path of a and b from
@@ -402,25 +441,7 @@ func diffNodes(a, b *carve.Node, prefix, indent string, depth int, verbose bool,
 	if err != nil {
 		return err
 	}
-	byA, byB := map[string]*carve.Node{}, map[string]*carve.Node{}
-	names := map[string]bool{}
-	// Members carve derives from others (a joined .mdt) would only repeat
-	// their sources' changes.
-	for _, k := range ak {
-		if !strings.HasSuffix(k.Name, ".joined") {
-			byA[k.Name], names[k.Name] = k, true
-		}
-	}
-	for _, k := range bk {
-		if !strings.HasSuffix(k.Name, ".joined") {
-			byB[k.Name], names[k.Name] = k, true
-		}
-	}
-	sorted := make([]string, 0, len(names))
-	for n := range names {
-		sorted = append(sorted, n)
-	}
-	sort.Strings(sorted)
+	byA, byB, sorted := pairNames(ak, bk)
 
 	dprog.found(len(sorted))
 	// Each member is counted done when the next begins, or after the last.

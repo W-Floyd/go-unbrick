@@ -1,7 +1,6 @@
 package analysis
 
 import (
-	"sort"
 	"sync"
 
 	"github.com/W-Floyd/go-unbrick/internal/carve"
@@ -99,19 +98,7 @@ func startPrefetch(a, b *carve.Node, prefix string, t *treeDiffTally) *prefetche
 func (p *prefetcher) plan(a, b *carve.Node, prefix string, t *treeDiffTally) {
 	_, ak, _ := a.Children()
 	_, bk, _ := b.Children()
-	byA, byB := map[string]*carve.Node{}, map[string]*carve.Node{}
-	names := map[string]bool{}
-	for _, k := range ak {
-		byA[k.Name], names[k.Name] = k, true
-	}
-	for _, k := range bk {
-		byB[k.Name], names[k.Name] = k, true
-	}
-	sorted := make([]string, 0, len(names))
-	for n := range names {
-		sorted = append(sorted, n)
-	}
-	sort.Strings(sorted)
+	byA, byB, sorted := pairNames(ak, bk)
 	for _, name := range sorted {
 		x, y := byA[name], byB[name]
 		if x == nil || y == nil {
