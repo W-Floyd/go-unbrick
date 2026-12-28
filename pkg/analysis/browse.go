@@ -710,12 +710,36 @@ func (b *Browser) SetFilters(match, grep *regexp.Regexp, depth int) error {
 	return nil
 }
 
-// Find is the entry called name in the level.
+// Find is the entry called name in the level. What a tar names from the root ("/a/b") is listed as it
+// is, and found by its first name too ("a"), as a path has no empty ones.
 func (l *BrowseLevel) Find(name string) (BrowseEntry, bool) {
 	for _, e := range l.Entries {
 		if e.Name == name {
 			return e, true
 		}
 	}
-	return BrowseEntry{}, false
+	dir := BrowseEntry{Name: name, Path: l.Path + name, Size: -1, Dir: true, Openable: true}
+	for _, e := range l.Entries {
+		rel := strings.TrimLeft(e.Name, "/")
+		if rel == e.Name {
+			continue
+		}
+		if rel == name {
+			return e, true
+		}
+		if e.Node == nil || !strings.HasPrefix(rel, name+"/") {
+			continue
+		}
+		prefix := strings.TrimSuffix(e.Node.Name, rel) + name + "/"
+		if dir.Group == nil {
+			dir.Group = &Group{Container: l.Node, Prefix: prefix}
+		}
+		if prefix == dir.Group.Prefix {
+			dir.Group.Kids = append(dir.Group.Kids, e.Node)
+		}
+	}
+	if dir.Group == nil {
+		return BrowseEntry{}, false
+	}
+	return dir, true
 }

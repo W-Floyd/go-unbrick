@@ -38,6 +38,48 @@ func TestListNodeFoldsSlashNamesIntoDirectories(t *testing.T) {
 	}
 }
 
+func TestNamesFromTheRootAreFoundByPath(t *testing.T) {
+	l, err := ListNode(carve.Dir("pkg", []*carve.Node{
+		carve.FromBytes("/a/b/x.txt", []byte("x")),
+		carve.FromBytes("/a/y.txt", []byte("y")),
+		carve.FromBytes("/ab/z.txt", []byte("z")),
+		carve.FromBytes("/top.txt", []byte("t")),
+		carve.FromBytes("d/w.txt", []byte("w")),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Browser{root: l, lc: &levelCache[*BrowseLevel]{}}
+	for _, c := range []struct {
+		at         []string
+		name, want string // "" for none there
+	}{
+		{nil, "top.txt", "t"},
+		{nil, "/top.txt", "t"},
+		{nil, "/a/y.txt", "y"},
+		{[]string{"a"}, "y.txt", "y"},
+		{[]string{"a", "b"}, "x.txt", "x"},
+		{[]string{"ab"}, "z.txt", "z"},
+		{[]string{"a"}, "z.txt", ""},
+		{[]string{"d"}, "w.txt", "w"},
+		{nil, "to", ""},
+		{nil, "", ""},
+	} {
+		at, err := b.LevelAt(c.at)
+		if err != nil {
+			t.Errorf("%q: %v", c.at, err)
+			continue
+		}
+		var got []byte
+		if e, ok := at.Find(c.name); ok {
+			got, _, _ = ReadEntry(e, 9)
+		}
+		if string(got) != c.want {
+			t.Errorf("%q in %q = %q, want %q", c.name, c.at, got, c.want)
+		}
+	}
+}
+
 // rawKernel is a header-less ARM kernel the way a vendor builds it: a few
 // instructions, a long padding, and only then the banner and a kernel message.
 func rawKernel() []byte {
