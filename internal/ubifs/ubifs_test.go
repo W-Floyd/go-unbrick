@@ -70,6 +70,12 @@ func TestOpen(t *testing.T) {
 	m.node(nodeDent, dentBody(1, 2, "hello.txt"))
 	m.node(nodeData, dataBody(2, 0, "old!!"))
 	m.node(nodeData, dataBody(2, 0, "world")) // newer wins
+	m.node(nodeIno, ino(4, 0o100644, 60, 1))
+	m.node(nodeDent, dentBody(1, 4, "lzo.txt"))
+	lzo := dataBody(4, 0, "\x17hello  \x15\x14\x00\x11\x00\x00")
+	le.PutUint32(lzo[40-chSize:], 60)
+	le.PutUint16(lzo[44-chSize:], comprLZO)
+	m.node(nodeData, lzo)
 	m.node(nodeIno, ino(3, 0o100644, 1, 1))
 	m.node(nodeDent, dentBody(1, 3, "gone"))
 	m.node(nodeDent, dentBody(1, 0, "gone")) // deletion
@@ -82,8 +88,12 @@ func TestOpen(t *testing.T) {
 	if err != nil || string(got) != "world" {
 		t.Fatalf("hello.txt = %q, %v", got, err)
 	}
+	got, err = fs.ReadFile(f, "lzo.txt")
+	if want := "hello hello hello hello hello hello hello hello hello hello "; err != nil || string(got) != want {
+		t.Errorf("lzo.txt = %q, %v", got, err)
+	}
 	ents, _ := fs.ReadDir(f, ".")
-	if len(ents) != 1 || ents[0].Name() != "hello.txt" {
+	if len(ents) != 2 || ents[0].Name() != "hello.txt" || ents[1].Name() != "lzo.txt" {
 		t.Errorf("root lists %v", ents)
 	}
 	if _, err := f.Open("gone"); err == nil {

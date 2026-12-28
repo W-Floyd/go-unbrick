@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anchore/go-lzo"
+	"github.com/W-Floyd/go-lzo/lzo1x"
 )
 
 // Version is this package's current behavior version, for pkg/analysis/cache:
 // raise it whenever parsing changes in a way that could change what is
 // reported for bytes already seen.
-const Version = 1
+const Version = 2
 
 const (
 	nodeMagic = 0x06101831
@@ -175,12 +175,11 @@ func (f *FS) readBlock(b block) ([]byte, error) {
 	case comprNone:
 		return payload, nil
 	case comprLZO:
-		out := make([]byte, usize)
-		n, err := lzo.Decompress(payload, out)
+		out, err := lzo1x.Decompress(nil, payload, usize)
 		if err != nil {
 			return nil, err
 		}
-		return out[:n], nil
+		return out, nil
 	case comprZlib:
 		return io.ReadAll(flate.NewReader(bytes.NewReader(payload)))
 	}

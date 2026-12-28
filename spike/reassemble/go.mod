@@ -10,7 +10,7 @@ replace (
 )
 
 require (
-	github.com/W-Floyd/go-rankflate v0.0.0-20261222023210-b4ea0819d743
+	github.com/W-Floyd/go-rankflate v0.0.0-20261223032618-4861958d84eb
 	github.com/W-Floyd/go-reassemble v0.0.0-00010101000000-000000000000
 	github.com/W-Floyd/go-unbrick v0.0.0-00010101000000-000000000000
 )
@@ -19,8 +19,8 @@ require (
 	github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1 // indirect
 	github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76 // indirect
 	github.com/W-Floyd/go-ext4 v0.0.0-20261222182404-41fa325062de // indirect
+	github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c // indirect
 	github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366 // indirect
-	github.com/anchore/go-lzo v0.1.1 // indirect
 	github.com/andybalholm/brotli v1.2.6 // indirect
 	github.com/bodgit/plumbing v1.3.0 // indirect
 	github.com/bodgit/sevenzip v1.6.5 // indirect

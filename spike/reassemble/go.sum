@@ -4,8 +4,10 @@ github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76 h1:2sdGiMApn3lM4/9
 github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76/go.mod h1:MXt561dV9n8r1ZOv9GmrLK3Tgi5sMFn3LGDahOiRqpM=
 github.com/W-Floyd/go-ext4 v0.0.0-20261222182404-41fa325062de h1:54Qa1IMQGqWxIT10h0d9HQ9BLNAKJbMKlOW/ucYg5Wc=
 github.com/W-Floyd/go-ext4 v0.0.0-20261222182404-41fa325062de/go.mod h1:WXcGU+lr0bsbTKwhoq6czOsU+0DVGGSLiw5Rto+Lwyc=
-github.com/W-Floyd/go-rankflate v0.0.0-20261222023210-b4ea0819d743 h1:YtMBFPcbt5gUCBJQDKBC1ReEiWbWhvsqcnavi0nsQ9k=
-github.com/W-Floyd/go-rankflate v0.0.0-20261222023210-b4ea0819d743/go.mod h1:G+nV0IEwQ2oE4SkLqGLRA5QMLGxjYi0siEQVTVP+1JE=
+github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c h1:0rIJnIPkt4uCl5udip3FWou48ThYix81gVr2AB+/OY0=
+github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c/go.mod h1:Z0cf26IMM8YtHxqzFuTsBBDo9XGITT5GmY0a+9c92Vw=
+github.com/W-Floyd/go-rankflate v0.0.0-20261223032618-4861958d84eb h1:91d3VdQLIOJ46LBrDYjCXEPXQ8buytALn8MB7zAVQPc=
+github.com/W-Floyd/go-rankflate v0.0.0-20261223032618-4861958d84eb/go.mod h1:EGnYvGQZCB/8GoKcq0zESUndanG+ldxaBljIJy0pp98=
 github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366 h1:RO/vnZPKbptbigJnbQJ23NWOO2GTcO5reVJIi5yHaJM=
 github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366/go.mod h1:Ja4ODUyMG+NPq8KmAAIkcXGmF1HVK/R6BoNozZzOKtU=
 github.com/anchore/go-lzo v0.1.1 h1:IwL/fvkdtlIrYIXck6WxZ3nb8WjjHziYYmGxlooyOnM=

@@ -14,9 +14,9 @@ require (
 	github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1
 	github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76
 	github.com/W-Floyd/go-ext4 v0.0.0-20261222182404-41fa325062de
+	github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c
 	github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366
 	github.com/alecthomas/chroma/v2 v2.27.0
-	github.com/anchore/go-lzo v0.1.1
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/cyphar/filepath-securejoin v0.7.0
@@ -45,6 +45,7 @@ require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
+	github.com/anchore/go-lzo v0.1.1 // indirect
 	github.com/andybalholm/brotli v1.2.6 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/bodgit/plumbing v1.3.0 // indirect
