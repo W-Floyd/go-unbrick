@@ -11,11 +11,13 @@ import (
 
 // Layout of the older "ANDROID@TCSBLBS_" bootloader image (lk.rom), confirmed
 // byte-for-byte against a real decrypted Telechips TCC803x image, not
-// inferred from strings alone -- see the kia-ev6 repo's 64BIT.md ("Resolved:
-// the EL3 blob's real base" onward) for the reverse-engineering trail that
-// found this.
+// inferred from strings alone.
 //
-//	0x00   "ANDROID@TCSBLBS_"
+//	0x00   "ANDROID@TCSBLBS_" -- on full-base `system_package` images these
+//	       16 bytes are instead a fixed ciphertext block (the magic encrypted
+//	       under the TCSB class key, a constant across every such image seen),
+//	       with everything from 0x10 on left in the clear; IsLKROM recognizes
+//	       those by the table's own structure, not the magic.
 //	0x18   version tag, e.g. "V7  803X"
 //	0x20   9 (offset uint64, size uint64) pairs, little-endian -- NOT
 //	       necessarily in file order (a later table slot can name an earlier
@@ -38,7 +40,7 @@ import (
 // change what is reported for bytes already seen. Scoped to this file, not
 // the whole telechips package, which also parses the boot-stage wrapper
 // (telechips.go) and other things cache.Versions tracks separately.
-const LKROMVersion = 1
+const LKROMVersion = 2
 
 const (
 	lkromMagic      = "ANDROID@TCSBLBS_" // not just "ANDROID@": tcsb-boot.img starts "ANDROID@KERN"
@@ -46,6 +48,12 @@ const (
 	lkromEntryCount = 9
 	lkromEntrySize  = 16 // one (uint64 offset, uint64 size) pair
 	lkromHeaderSize = 0x200
+	// lkromMaxSize bounds what the magic-less structural check will accept as
+	// a table's covered end: real lk.rom images run ~1.5-2.1 MB, so a table
+	// claiming to tile far past that is a corrupt or crafted one, not an
+	// image to recognize. Only used without the magic anchor; the magic path
+	// has no size bound.
+	lkromMaxSize = 64 << 20
 )
 
 // LKROMEntry is one of the 9 (offset, size) pairs the table at file 0x20
@@ -64,10 +72,66 @@ type LKROM struct {
 	Entries    []LKROMEntry // table order; use Sorted() for byte order
 }
 
-// IsLKROM reports whether head begins an "ANDROID@TCSBLBS_" LK ROM image (head
-// must cover at least the fixed header and table: 0x20+9*16 = 0xb0 bytes).
+// IsLKROM reports whether head begins a TCSBLBS LK ROM image. head must cover
+// at least the fixed header and table (0x20+9*16 = 0xb0 bytes). The canonical
+// form starts with lkromMagic; full-base images instead carry a ciphertext
+// magic (see the package doc comment), so a head whose 16 magic bytes are not
+// an "ANDROID@..." prefix is accepted on the strength of its table structure
+// alone -- a non-empty version tag at 0x18 and 9 entries that tile
+// contiguously from 0x200 (looksLikeLKROMTable). A different "ANDROID@..."
+// image (e.g. tcsb-boot.img's "ANDROID@KERN") is never an LK ROM: only the
+// exact magic counts for a clear-magic image, and the ciphertext magic is
+// random bytes that never share that prefix.
 func IsLKROM(head []byte) bool {
-	return len(head) >= lkromTableOff+lkromEntryCount*lkromEntrySize && bytes.HasPrefix(head, []byte(lkromMagic))
+	if len(head) < lkromTableOff+lkromEntryCount*lkromEntrySize {
+		return false
+	}
+	if bytes.HasPrefix(head, []byte(lkromMagic)) {
+		return true
+	}
+	if bytes.HasPrefix(head, []byte("ANDROID@")) {
+		return false
+	}
+	return looksLikeLKROMTable(head)
+}
+
+// looksLikeLKROMTable reports whether buf carries a plausible TCSBLBS table
+// even without the ASCII magic -- the test for an encrypted-magic image. It
+// needs a non-empty printable version tag at 0x18 and the 9 (offset,size)
+// table entries, sorted by offset, to tile contiguously from lkromHeaderSize:
+// every size nonzero, each entry ending where the next begins, no gap or
+// overlap, and the covered end within lkromMaxSize. When buf is the whole file
+// (its length reaches the covered end) that end must equal EOF exactly, the
+// same invariant Contiguous-plus-EOF documents; when buf is only a head buffer
+// the EOF check is skipped so the carve layer can still match on a prefix.
+// Nine little-endian pairs tiling exactly from 0x200 is a shape random data
+// does not meet, which is what lets this stand in for the missing magic.
+func looksLikeLKROMTable(buf []byte) bool {
+	if printableHead(buf[0x18:lkromTableOff]) == "" {
+		return false
+	}
+	le := binary.LittleEndian
+	type span struct{ off, size uint64 }
+	ents := make([]span, lkromEntryCount)
+	for i := range ents {
+		o := lkromTableOff + i*lkromEntrySize
+		ents[i] = span{le.Uint64(buf[o:]), le.Uint64(buf[o+8:])}
+	}
+	sort.Slice(ents, func(i, j int) bool { return ents[i].off < ents[j].off })
+	end := uint64(lkromHeaderSize)
+	for _, e := range ents {
+		if e.off != end || e.size == 0 || e.size > lkromMaxSize {
+			return false
+		}
+		end += e.size
+		if end > lkromMaxSize {
+			return false
+		}
+	}
+	if uint64(len(buf)) >= end {
+		return end == uint64(len(buf))
+	}
+	return true
 }
 
 // ParseLKROM reads the whole header+table, and tags each entry from its own

@@ -20,7 +20,7 @@ func TestFindKeyFiles(t *testing.T) {
 	known := bytes.Repeat([]byte{0xAB}, 16)
 	fresh := bytes.Repeat([]byte{0xCD}, 16)
 	old := aeskeys.Secrets()
-	aeskeys.Set([]aeskeys.Secret{{Name: "ev6-image", Key: known}})
+	aeskeys.Set([]aeskeys.Secret{{Name: "modelx-image", Key: known}})
 	t.Cleanup(func() { aeskeys.Set(old) })
 
 	dir := t.TempDir()
@@ -56,7 +56,7 @@ func TestFindKeyFiles(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("found %d files, want 3: %+v", len(got), got)
 	}
-	if k := byPath["sys/etc/image.dat"]; k.Known != "ev6-image" || k.Value != hex.EncodeToString(known) {
+	if k := byPath["sys/etc/image.dat"]; k.Known != "modelx-image" || k.Value != hex.EncodeToString(known) {
 		t.Errorf("a loaded key: %+v", k)
 	}
 	if k := byPath["other/iv.dat"]; k.Known != "" || k.Size != 16 {
@@ -87,8 +87,8 @@ func TestScanKeysSaysWhichSecretOpensWhichMember(t *testing.T) {
 	keyBytes := bytes.Repeat([]byte{0x3c, 0xa1, 0x07, 0xd5}, 4)
 	ivBytes := bytes.Repeat([]byte{0x91, 0x2e, 0xb8, 0x44}, 4)
 	secrets := t.TempDir()
-	os.WriteFile(filepath.Join(secrets, "ev6_image_key.hex"), []byte(hex.EncodeToString(keyBytes)+"\n"), 0o600)
-	os.WriteFile(filepath.Join(secrets, "ev6_iv.hex"), []byte(hex.EncodeToString(ivBytes)+"\n"), 0o600)
+	os.WriteFile(filepath.Join(secrets, "modelx_image_key.hex"), []byte(hex.EncodeToString(keyBytes)+"\n"), 0o600)
+	os.WriteFile(filepath.Join(secrets, "modelx_iv.hex"), []byte(hex.EncodeToString(ivBytes)+"\n"), 0o600)
 	old := aeskeys.Secrets()
 	t.Cleanup(func() { aeskeys.Set(old) })
 	if n, err := LoadSecrets(secrets); err != nil || n == 0 {
@@ -117,7 +117,7 @@ func TestScanKeysSaysWhichSecretOpensWhichMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Uses) != 1 || got.Uses[0].Path != "enc_inner.tar" || !strings.Contains(got.Uses[0].Secret, "ev6") {
+	if len(got.Uses) != 1 || got.Uses[0].Path != "enc_inner.tar" || !strings.Contains(got.Uses[0].Secret, "modelx") {
 		t.Errorf("uses = %+v", got.Uses)
 	}
 	// The key and the IV that opened it, together.
@@ -139,9 +139,9 @@ func TestKeyFilesNameTheIVFileThatGoesWithTheKeyBeside(t *testing.T) {
 	put := func(name string, b []byte) {
 		os.WriteFile(filepath.Join(secrets, name), []byte(hex.EncodeToString(b)+"\n"), 0o600)
 	}
-	put("ev6-v1_image_dat_key.hex", keyA)
+	put("modelx-v1_image_dat_key.hex", keyA)
 	put("kona-v2_image_dat_key.hex", keyB)
-	put("ev6-v1_iv.hex", iv)
+	put("modelx-v1_iv.hex", iv)
 	put("kona-v2_iv.hex", iv)
 	old := aeskeys.Secrets()
 	t.Cleanup(func() { aeskeys.Set(old) })
@@ -162,10 +162,10 @@ func TestKeyFilesNameTheIVFileThatGoesWithTheKeyBeside(t *testing.T) {
 	for _, f := range got.Files {
 		known[f.Path] = f.Known
 	}
-	if !strings.Contains(known["a/etc/image.dat"], "ev6-v1") || !strings.Contains(known["b/etc/image.dat"], "kona-v2") {
+	if !strings.Contains(known["a/etc/image.dat"], "modelx-v1") || !strings.Contains(known["b/etc/image.dat"], "kona-v2") {
 		t.Errorf("the keys: %v", known)
 	}
-	if !strings.Contains(known["a/etc/iv.dat"], "ev6-v1_iv") || strings.Contains(known["a/etc/iv.dat"], "key") {
+	if !strings.Contains(known["a/etc/iv.dat"], "modelx-v1_iv") || strings.Contains(known["a/etc/iv.dat"], "key") {
 		t.Errorf("the IV beside the first key: %q", known["a/etc/iv.dat"])
 	}
 	if !strings.Contains(known["b/etc/iv.dat"], "kona-v2_iv") || strings.Contains(known["b/etc/iv.dat"], "key") {

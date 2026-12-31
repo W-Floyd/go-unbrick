@@ -86,6 +86,48 @@ func TestParseLKROM(t *testing.T) {
 	}
 }
 
+// A full-base image carries the same table but with its 16 magic bytes
+// replaced by a ciphertext block. IsLKROM must recognize it from the table
+// structure, and ParseLKROM must read it exactly as the clear-magic form --
+// while a non-"ANDROID@" header whose table does NOT tile is still rejected,
+// so the structural check doesn't become a catch-all.
+func TestLKROMEncryptedMagic(t *testing.T) {
+	enc := lkromImage(t)
+	// Arbitrary 16-byte ciphertext magic -- not an "ANDROID@..." prefix.
+	copy(enc[:16], []byte{0xa9, 0x47, 0xad, 0x30, 0x16, 0x2d, 0xe0, 0x04, 0xde, 0xcf, 0xa5, 0x8d, 0xe9, 0xd3, 0xe0, 0xab})
+	if !IsLKROM(enc) {
+		t.Fatal("IsLKROM rejected an encrypted-magic image whose table tiles")
+	}
+	if !IsLKROM(enc[:0xb0]) {
+		t.Error("IsLKROM should match an encrypted-magic head buffer (table-only, pre-EOF)")
+	}
+	lk, err := ParseLKROM(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lk.VersionTag != "V7  TEST" || !lk.Contiguous() || len(lk.Entries) != lkromEntryCount {
+		t.Errorf("parsed encrypted-magic image wrong: tag=%q contiguous=%v entries=%d", lk.VersionTag, lk.Contiguous(), len(lk.Entries))
+	}
+
+	// Adversarial: a non-magic header must NOT be accepted unless its table
+	// genuinely tiles from 0x200 to EOF.
+	bad := lkromImage(t)
+	copy(bad[:16], []byte{0xa9, 0x47, 0xad, 0x30, 0x16, 0x2d, 0xe0, 0x04, 0xde, 0xcf, 0xa5, 0x8d, 0xe9, 0xd3, 0xe0, 0xab})
+	binary.LittleEndian.PutUint64(bad[lkromTableOff+4*lkromEntrySize+8:], 1) // break a middle entry's size
+	if IsLKROM(bad) {
+		t.Error("IsLKROM accepted a non-magic image whose table does not tile")
+	}
+	zeros := make([]byte, 0x200)
+	copy(zeros[0x18:], "V7  TEST") // printable tag, but table is all zero -> first offset 0 != 0x200
+	if IsLKROM(zeros) {
+		t.Error("IsLKROM accepted a non-magic buffer with a zero (non-tiling) table")
+	}
+	trailing := append(append([]byte(nil), enc...), make([]byte, 0x100)...) // junk past the table's EOF
+	if IsLKROM(trailing) {
+		t.Error("IsLKROM accepted a whole-file buffer whose table stops short of EOF")
+	}
+}
+
 func TestLKROMNotContiguous(t *testing.T) {
 	img := lkromImage(t)
 	// Corrupt a MIDDLE entry's size (slot 4, naming range [0x2100,0x2200) --

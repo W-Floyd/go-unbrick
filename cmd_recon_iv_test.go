@@ -18,9 +18,9 @@ func TestNameAffinity(t *testing.T) {
 		key, iv string
 		want    int // the shared words, in characters
 	}{
-		{"2022_2024-usa-ev6_image_dat_key", "2022_2024-usa-ev6_iv", len("2022_2024-usa-ev6_")},
+		{"2022_2024-usa-modelx_image_dat_key", "2022_2024-usa-modelx_iv", len("2022_2024-usa-modelx_")},
 		{"2022-can-ioniq5-v011.007_image_dat_key", "2022-can-ioniq5-v011.007_iv", len("2022-can-ioniq5-v011.007_")},
-		{"2022_2024-usa-ev6_image_dat_key", "2022-can-ioniq5-v011.007_iv", 0}, // "2022" is not a word of both
+		{"2022_2024-usa-modelx_image_dat_key", "2022-can-ioniq5-v011.007_iv", 0}, // "2022" is not a word of both
 		{"2022-can-ioniq5-v011.007_image_dat_key", "2022-can-ioniq5-v015.011_iv", len("2022-can-ioniq5-")},
 		{"Build_Key", "build_iv", len("build_")}, // case is not a difference
 		{"", "x_iv", 0},
@@ -107,13 +107,13 @@ func TestTheNamedIVComesFirst(t *testing.T) {
 	key := iv16(11)
 	own, other := iv16(12), iv16(13)
 	encrypted(t, bootImage(), key, own, map[string][]byte{
-		"2022_usa-ev6_image_dat_key.hex": key,
+		"2022_usa-modelx_image_dat_key.hex": key,
 		"2022-can-x_iv.hex":              other, // sorts before the key's own
-		"2022_usa-ev6_iv.hex":            own,
+		"2022_usa-modelx_iv.hex":            own,
 	})
 	var firstIV []byte
 	for _, s := range aeskeys.Secrets() {
-		if s.Mode == "" && s.Name == "2022_usa-ev6_image_dat_key" {
+		if s.Mode == "" && s.Name == "2022_usa-modelx_image_dat_key" {
 			firstIV = s.IV
 			break
 		}

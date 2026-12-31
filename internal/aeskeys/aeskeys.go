@@ -167,8 +167,8 @@ func Load(dir string) error {
 }
 
 // NameAffinity is how much of a key's file name and an IV's file name they have in common, up to a
-// word boundary: "2022_2024-usa-ev6_image_dat_key" and "2022_2024-usa-ev6_iv" share
-// "2022_2024-usa-ev6_", but neither shares more than "2022" with "2022-can-ioniq5-v011.007_iv",
+// word boundary: "2022_2024-usa-modelx_image_dat_key" and "2022_2024-usa-modelx_iv" share
+// "2022_2024-usa-modelx_", but neither shares more than "2022" with "2022-can-ioniq5-v011.007_iv",
 // which is not a word.
 func NameAffinity(a, b string) int {
 	a, b = strings.ToLower(a), strings.ToLower(b)

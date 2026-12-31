@@ -18,7 +18,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 func TestLoadFindsFilesByNameConvention(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "passwords.txt", "hunter2\nswordfish\n")
-	writeFile(t, dir, "2024-ev6_wordlist.txt", "letmein\n")
+	writeFile(t, dir, "2024-modelx_wordlist.txt", "letmein\n")
 	writeFile(t, dir, "notes.txt", "ignored\n") // no matching word in the name
 	Set(nil)
 	if err := Load(dir); err != nil {

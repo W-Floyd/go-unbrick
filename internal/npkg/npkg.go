@@ -1,7 +1,7 @@
 // Package npkg reads Hyundai Mobis's "PRNM" navigation data package: a small
 // header naming one or more sections, each a contiguous byte range of the file,
 // back to back with no gap, covering it exactly to EOF. Confirmed against six
-// real samples (both the single-section and two-section shapes) from a kia-ev6
+// real samples (both the single-section and two-section shapes) from a device
 // sw_backup.tar: the header's own declared offsets and sizes land exactly on the
 // file's true length in every case, not just inferred from field positions.
 //
