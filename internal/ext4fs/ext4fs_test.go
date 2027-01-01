@@ -229,3 +229,25 @@ func TestListingOutOfInodeOrder(t *testing.T) {
 		t.Error("what was read for the listing is kept")
 	}
 }
+
+// An entry whose inode cannot be read does not hide the others.
+func TestUnreadableInode(t *testing.T) {
+	img := smallImage(t)
+	binary.LittleEndian.PutUint32(img[bytes.Index(img, []byte("f7.txt"))-8:], 9999)
+	fsys, err := Open(bytes.NewReader(img), int64(len(img)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	es, err := fsys.ReadDir("many")
+	if err != nil || len(es) != 40 {
+		t.Fatalf("%d entries, %v", len(es), err)
+	}
+	for _, e := range es {
+		bad := e.Name() == "f7.txt"
+		_, ierr := e.Info()
+		_, oerr := fsys.Open("many/" + e.Name())
+		if (ierr != nil) != bad || (oerr != nil) != bad || e.IsDir() {
+			t.Errorf("%s: Info %v, Open %v", e.Name(), ierr, oerr)
+		}
+	}
+}

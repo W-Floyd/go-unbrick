@@ -13,7 +13,7 @@ require (
 	github.com/NurramoX/streakboard v0.1.0
 	github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1
 	github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76
-	github.com/W-Floyd/go-ext4 v0.0.0-20270101030333-bb2e89f5ca5e
+	github.com/W-Floyd/go-ext4 v0.0.0-20270101034222-fdd1698124a4
 	github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c
 	github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366
 	github.com/alecthomas/chroma/v2 v2.27.0

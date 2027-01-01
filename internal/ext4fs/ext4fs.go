@@ -94,6 +94,9 @@ func (f *FS) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
+	if e.Err != nil {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: e.Err}
+	}
 	info := fileInfo{path.Base(name), e}
 	if e.IsDir {
 		return &dirFile{fs: f, info: info}, nil
@@ -155,7 +158,7 @@ func (f *FS) readDir(dir *ext4.File) ([]fs.DirEntry, error) {
 	var out []fs.DirEntry
 	for _, c := range es {
 		if c.IsDir || c.FileMode().IsRegular() {
-			out = append(out, fs.FileInfoToDirEntry(fileInfo{c.Name, c}))
+			out = append(out, dirEntry{fs.FileInfoToDirEntry(fileInfo{c.Name, c})})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
@@ -203,6 +206,21 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	out := d.rest[:k]
 	d.rest = d.rest[k:]
 	return out, nil
+}
+
+type dirEntry struct{ fs.DirEntry }
+
+// Info fails for an entry whose inode could not be read, as in an image cut
+// short.
+func (d dirEntry) Info() (fs.FileInfo, error) {
+	info, err := d.DirEntry.Info()
+	if err == nil {
+		err = info.(fileInfo).f.Err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return info, nil
 }
 
 type fileInfo struct {

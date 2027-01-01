@@ -17,8 +17,8 @@ github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1 h1:LGzEt9Mqo+QdGHg
 github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1/go.mod h1:Np28F0XJ3BAo+KC11wSpV/y3thfehy8bMPFtSKXgm4Q=
 github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76 h1:2sdGiMApn3lM4/9JFxzereqhFmWBfyKAavnzghwJQR8=
 github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76/go.mod h1:MXt561dV9n8r1ZOv9GmrLK3Tgi5sMFn3LGDahOiRqpM=
-github.com/W-Floyd/go-ext4 v0.0.0-20270101030333-bb2e89f5ca5e h1:UvlvSLzTKZhNrW3TS20g0mL6mr+It5E0NiVk36slBBU=
-github.com/W-Floyd/go-ext4 v0.0.0-20270101030333-bb2e89f5ca5e/go.mod h1:+vUKmbAFy99jnrdE37q3lYBbFEhy+/vOM9L7X/91cCo=
+github.com/W-Floyd/go-ext4 v0.0.0-20270101034222-fdd1698124a4 h1:erYNf2cHrarchKP/+6hdFyaC1C7gCc7IB/co2T55csU=
+github.com/W-Floyd/go-ext4 v0.0.0-20270101034222-fdd1698124a4/go.mod h1:+vUKmbAFy99jnrdE37q3lYBbFEhy+/vOM9L7X/91cCo=
 github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c h1:0rIJnIPkt4uCl5udip3FWou48ThYix81gVr2AB+/OY0=
 github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c/go.mod h1:Z0cf26IMM8YtHxqzFuTsBBDo9XGITT5GmY0a+9c92Vw=
 github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366 h1:RO/vnZPKbptbigJnbQJ23NWOO2GTcO5reVJIi5yHaJM=
