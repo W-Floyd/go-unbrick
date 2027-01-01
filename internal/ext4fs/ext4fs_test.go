@@ -159,7 +159,6 @@ func TestDirectoriesAreReadOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Each open still reads its own inode; the two directories on the way are cached.
 	cached := float64(c.n-before) / 39
 	// Control: with the cache emptied before each open, the same opens read
 	// the directories every time, so the cache is what the figure above measures.
@@ -174,10 +173,59 @@ func TestDirectoriesAreReadOnce(t *testing.T) {
 	}
 	uncached := float64(c.n-before) / 39
 	t.Logf("image reads per open: %.1f cached, %.1f with the directory cache emptied", cached, uncached)
-	if uncached < cached*1.5 {
-		t.Errorf("emptying the cache did not cost reads (%.1f vs %.1f): the test is not measuring it", uncached, cached)
+	if uncached < 1 {
+		t.Errorf("emptying the cache did not cost reads (%.1f): the test is not measuring it", uncached)
 	}
-	if cached > 6 {
-		t.Errorf("%.1f image reads per open of a file in a directory already read; want its own inode only", cached)
+	if cached != 0 {
+		t.Errorf("%.1f image reads per open of a file in a directory already read, want none", cached)
+	}
+}
+
+// A directory in another order than its inodes, as one written to while
+// mounted is, does not cost a read per entry to list.
+func TestListingOutOfInodeOrder(t *testing.T) {
+	img := smallImage(t)
+	le := binary.LittleEndian
+	// many/ is one block, its entries' inodes in order: take them from either
+	// half in turn.
+	var at []int
+	for p := bytes.Index(img, []byte("f1.txt")) - 8; img[p+8] == 'f'; p += int(le.Uint16(img[p+4:])) {
+		at = append(at, p)
+		if len(at) == 40 {
+			break
+		}
+	}
+	inodes := make([]uint32, len(at))
+	for i, p := range at {
+		inodes[i] = le.Uint32(img[p:])
+	}
+	half := len(at) / 2
+	for i := range half {
+		le.PutUint32(img[at[2*i]:], inodes[i])
+		le.PutUint32(img[at[2*i+1]:], inodes[half+i])
+	}
+	c := &countReads{ReaderAt: bytes.NewReader(img)}
+	fsys, err := Open(c, int64(len(img)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fsys.ReadDir("."); err != nil {
+		t.Fatal(err)
+	}
+	before := c.n
+	es, err := fsys.ReadDir("many")
+	if err != nil || len(es) != 40 {
+		t.Fatalf("%d entries, %v", len(es), err)
+	}
+	if n := c.n - before; n > 10 {
+		t.Errorf("%d reads to list 40 files", n)
+	}
+	for _, e := range es {
+		if info, err := e.Info(); err != nil || info.Size() == 0 {
+			t.Errorf("%s: %v, %v", e.Name(), info, err)
+		}
+	}
+	if fsys.r.chunks != nil {
+		t.Error("what was read for the listing is kept")
 	}
 }

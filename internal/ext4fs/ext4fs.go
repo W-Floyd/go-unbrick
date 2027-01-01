@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,115 +17,71 @@ import (
 	ext4 "github.com/W-Floyd/go-ext4"
 )
 
-// FS is an ext4 image. Safe for concurrent use: each operation reads through
-// its own section of the image.
+// FS is an ext4 image. Safe for concurrent use if its reader is.
 type FS struct {
-	ra   io.ReaderAt
-	size int64
-	bgdl *ext4.BlockGroupDescriptorList
+	r    *reader
+	img  *ext4.FS
+	root func() (*ext4.File, error)
 
 	// dirs caches each directory's entries by inode. Resolving a path reads
 	// every directory along it, so without this each open of a file in a large
 	// directory re-reads that directory from the image, which on a remote disk
 	// is the cost of a seek per block.
 	dirsMu sync.Mutex
-	dirs   map[int][]entry
+	dirs   map[uint32][]*ext4.File
 }
 
 // Open reads the superblock and group descriptors of the image at ra.
 func Open(ra io.ReaderAt, size int64) (*FS, error) {
-	f := &FS{ra: ra, size: size}
-	r := f.reader()
-	if _, err := r.Seek(ext4.Superblock0Offset, io.SeekStart); err != nil {
-		return nil, err
-	}
-	sb, err := ext4.NewSuperblockWithReader(r)
+	r := &reader{ReaderAt: ra, size: size}
+	img, err := ext4.Open(r, size)
 	if err != nil {
 		return nil, err
 	}
-	if f.bgdl, err = ext4.NewBlockGroupDescriptorListWithReadSeeker(r, sb); err != nil {
-		return nil, err
-	}
-	return f, nil
+	return &FS{r: r, img: img, root: sync.OnceValues(func() (*ext4.File, error) { return img.Lookup("") })}, nil
 }
 
-func (f *FS) reader() *io.SectionReader { return io.NewSectionReader(f.ra, 0, f.size) }
-
-func (f *FS) inode(n int) (*ext4.Inode, *io.SectionReader, error) {
-	bgd, err := f.bgdl.GetWithAbsoluteInode(n)
-	if err != nil {
-		return nil, nil, err
-	}
-	r := f.reader()
-	in, err := ext4.NewInodeWithReadSeeker(bgd, r, n)
-	return in, r, err
-}
-
-type entry struct {
-	name  string
-	inode int
-	dir   bool
-	reg   bool
-}
-
-func (f *FS) entries(n int) ([]entry, error) {
+func (f *FS) entries(dir *ext4.File) ([]*ext4.File, error) {
 	f.dirsMu.Lock()
-	if es, ok := f.dirs[n]; ok {
-		f.dirsMu.Unlock()
+	es, ok := f.dirs[dir.Inode]
+	f.dirsMu.Unlock()
+	if ok {
 		return es, nil
 	}
-	f.dirsMu.Unlock()
-	in, r, err := f.inode(n)
+	done := f.r.listing()
+	es, err := dir.ReadDir()
+	done()
 	if err != nil {
 		return nil, err
-	}
-	db := ext4.NewDirectoryBrowser(r, in)
-	var out []entry
-	for {
-		de, err := db.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		if name := de.Name(); name != "." && name != ".." && de.Data().Inode != 0 {
-			out = append(out, entry{name, int(de.Data().Inode), de.IsDirectory(), de.IsRegular()})
-		}
 	}
 	f.dirsMu.Lock()
 	if f.dirs == nil {
-		f.dirs = map[int][]entry{}
+		f.dirs = map[uint32][]*ext4.File{}
 	}
-	f.dirs[n] = out
+	f.dirs[dir.Inode] = es
 	f.dirsMu.Unlock()
-	return out, nil
+	return es, nil
 }
 
 // lookup resolves name to its entry, the root being a directory.
-func (f *FS) lookup(name string) (entry, error) {
-	e := entry{name: ".", inode: ext4.InodeRootDirectory, dir: true}
-	if name == "." {
-		return e, nil
+func (f *FS) lookup(name string) (*ext4.File, error) {
+	e, err := f.root()
+	if err != nil || name == "." {
+		return e, err
 	}
 	for _, part := range strings.Split(name, "/") {
-		if !e.dir {
-			return entry{}, fs.ErrNotExist
+		if !e.IsDir {
+			return nil, fs.ErrNotExist
 		}
-		es, err := f.entries(e.inode)
+		es, err := f.entries(e)
 		if err != nil {
-			return entry{}, err
+			return nil, err
 		}
-		found := false
-		for _, c := range es {
-			if c.name == part {
-				e, found = c, true
-				break
-			}
+		i := slices.IndexFunc(es, func(c *ext4.File) bool { return c.Name == part })
+		if i < 0 {
+			return nil, fs.ErrNotExist
 		}
-		if !found {
-			return entry{}, fs.ErrNotExist
-		}
+		e = es[i]
 	}
 	return e, nil
 }
@@ -137,19 +94,18 @@ func (f *FS) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	if !e.dir && !e.reg {
+	info := fileInfo{path.Base(name), e}
+	if e.IsDir {
+		return &dirFile{fs: f, info: info}, nil
+	}
+	if !e.FileMode().IsRegular() {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: errors.New("not a regular file or directory")}
 	}
-	in, r, err := f.inode(e.inode)
+	r, err := e.Open()
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	info := fileInfo{name: path.Base(name), size: int64(in.Size()), dir: e.dir, mod: in.ModificationTime(), imode: in.Data().IMode}
-	if e.dir {
-		return &dirFile{fs: f, e: e, info: info}, nil
-	}
-	en := ext4.NewExtentNavigatorWithReadSeeker(r, in)
-	return &file{info: info, r: ext4.NewInodeReader(en), en: en}, nil
+	return &file{r, info}, nil
 }
 
 // OpenAt is a regular file read at random. Nothing is looked up until the
@@ -182,7 +138,7 @@ func (l *lazyFile) ReadAt(p []byte, off int64) (int, error) {
 
 func (f *FS) ReadDir(name string) ([]fs.DirEntry, error) {
 	e, err := f.lookup(name)
-	if err == nil && !e.dir {
+	if err == nil && !e.IsDir {
 		err = errors.New("not a directory")
 	}
 	if err != nil {
@@ -191,15 +147,15 @@ func (f *FS) ReadDir(name string) ([]fs.DirEntry, error) {
 	return f.readDir(e)
 }
 
-func (f *FS) readDir(e entry) ([]fs.DirEntry, error) {
-	es, err := f.entries(e.inode)
+func (f *FS) readDir(dir *ext4.File) ([]fs.DirEntry, error) {
+	es, err := f.entries(dir)
 	if err != nil {
 		return nil, err
 	}
 	var out []fs.DirEntry
 	for _, c := range es {
-		if c.dir || c.reg {
-			out = append(out, dirEntry{f, c})
+		if c.IsDir || c.FileMode().IsRegular() {
+			out = append(out, fs.FileInfoToDirEntry(fileInfo{c.Name, c}))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
@@ -207,52 +163,15 @@ func (f *FS) readDir(e entry) ([]fs.DirEntry, error) {
 }
 
 type file struct {
+	*io.SectionReader
 	info fileInfo
-	r    io.Reader
-	en   *ext4.ExtentNavigator // for ReadAt, which does not move r
-	read int64
-}
-
-// ReadAt reads at an offset by mapping each filesystem block through the
-// extent tree, so reading the end of a large file costs the end, not the file.
-func (f *file) ReadAt(p []byte, off int64) (int, error) {
-	n := 0
-	for n < len(p) && off < f.info.size {
-		data, err := f.en.Read(uint64(off))
-		if err != nil {
-			return n, err
-		}
-		if len(data) == 0 {
-			break
-		}
-		c := copy(p[n:], data)
-		n += c
-		off += int64(c)
-	}
-	if n < len(p) {
-		return n, io.EOF
-	}
-	return n, nil
 }
 
 func (f *file) Stat() (fs.FileInfo, error) { return f.info, nil }
 func (f *file) Close() error               { return nil }
-func (f *file) Read(p []byte) (int, error) {
-	if f.read >= f.info.size {
-		return 0, io.EOF
-	}
-	p = p[:min(int64(len(p)), f.info.size-f.read)]
-	n, err := f.r.Read(p)
-	f.read += int64(n)
-	if err == io.EOF && f.read < f.info.size {
-		err = io.ErrUnexpectedEOF
-	}
-	return n, err
-}
 
 type dirFile struct {
 	fs   *FS
-	e    entry
 	info fileInfo
 	rest []fs.DirEntry
 	read bool
@@ -266,7 +185,7 @@ func (d *dirFile) Read([]byte) (int, error) {
 
 func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	if !d.read {
-		es, err := d.fs.readDir(d.e)
+		es, err := d.fs.readDir(d.info.f)
 		if err != nil {
 			return nil, err
 		}
@@ -286,72 +205,14 @@ func (d *dirFile) ReadDir(n int) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
-type dirEntry struct {
-	fs *FS
-	e  entry
-}
-
-func (d dirEntry) Name() string { return d.e.name }
-func (d dirEntry) IsDir() bool  { return d.e.dir }
-func (d dirEntry) Type() fs.FileMode {
-	if d.e.dir {
-		return fs.ModeDir
-	}
-	return 0
-}
-
-// Info reads the entry's inode, for its size.
-func (d dirEntry) Info() (fs.FileInfo, error) {
-	in, _, err := d.fs.inode(d.e.inode)
-	if err != nil {
-		return nil, err
-	}
-	return fileInfo{name: d.e.name, size: int64(in.Size()), dir: d.e.dir, mod: in.ModificationTime(), imode: in.Data().IMode}, nil
-}
-
 type fileInfo struct {
-	name  string
-	size  int64
-	dir   bool
-	mod   time.Time
-	imode uint16 // the inode's raw i_mode: type bits, permissions, setuid/setgid/sticky
+	name string // the root's is ".", which File's is not
+	f    *ext4.File
 }
 
 func (i fileInfo) Name() string       { return i.name }
-func (i fileInfo) Size() int64        { return i.size }
-func (i fileInfo) ModTime() time.Time { return i.mod }
-func (i fileInfo) IsDir() bool        { return i.dir }
+func (i fileInfo) Size() int64        { return i.f.Size }
+func (i fileInfo) ModTime() time.Time { return i.f.Modified }
+func (i fileInfo) IsDir() bool        { return i.f.IsDir }
 func (i fileInfo) Sys() any           { return nil }
-func (i fileInfo) Mode() fs.FileMode  { return modeFromIMode(i.imode) }
-
-// modeFromIMode decodes an ext4 inode's i_mode (the on-disk POSIX st_mode:
-// S_IFMT type bits in the high nibbles, permissions and setuid/setgid/sticky
-// in the low 12 bits) into the fs.FileMode go-unbrick's callers rely on to
-// see real permissions, not a guess.
-func modeFromIMode(m uint16) fs.FileMode {
-	mode := fs.FileMode(m & 0o777)
-	switch m & 0o170000 {
-	case 0o040000:
-		mode |= fs.ModeDir
-	case 0o120000:
-		mode |= fs.ModeSymlink
-	case 0o140000:
-		mode |= fs.ModeSocket
-	case 0o060000:
-		mode |= fs.ModeDevice
-	case 0o020000:
-		mode |= fs.ModeDevice | fs.ModeCharDevice
-	case 0o010000:
-		mode |= fs.ModeNamedPipe
-	}
-	if m&0o4000 != 0 {
-		mode |= fs.ModeSetuid
-	}
-	if m&0o2000 != 0 {
-		mode |= fs.ModeSetgid
-	}
-	if m&0o1000 != 0 {
-		mode |= fs.ModeSticky
-	}
-	return mode
-}
+func (i fileInfo) Mode() fs.FileMode  { return i.f.FileMode() }

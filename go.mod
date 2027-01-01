@@ -1,6 +1,6 @@
 module github.com/W-Floyd/go-unbrick
 
-go 1.27
+go 1.27.4
 
 // Nokia/Microsoft-era Qualcomm attestation certs carry negative serials, which
 // crypto/x509 otherwise refuses — losing the loader's whole secboot identity.
@@ -13,7 +13,7 @@ require (
 	github.com/NurramoX/streakboard v0.1.0
 	github.com/W-Floyd/dextk v0.3.1-0.20261109223850-3fd3db2934e1
 	github.com/W-Floyd/erofs v0.8.1-0.20261012162035-00032a399f76
-	github.com/W-Floyd/go-ext4 v0.0.0-20261222182404-41fa325062de
+	github.com/W-Floyd/go-ext4 v0.0.0-20270101030333-bb2e89f5ca5e
 	github.com/W-Floyd/go-lzo v0.0.0-20261228211025-310fd398780c
 	github.com/W-Floyd/go-rapidgzip v0.0.0-20261222155557-ce0d7be6c366
 	github.com/alecthomas/chroma/v2 v2.27.0
@@ -60,11 +60,9 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/dlclark/regexp2/v2 v2.9.1 // indirect
-	github.com/dsoprea/go-logging v0.0.0-20200710184922-b02d349568dd // indirect
 	github.com/elliotwutingfeng/asciiset v1.0.0 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
-	github.com/go-errors/errors v1.5.1 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-git/go-billy/v5 v5.9.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
